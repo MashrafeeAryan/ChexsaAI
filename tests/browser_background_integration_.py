@@ -11,6 +11,17 @@ import background_
 
 
 PAGES = {
+    "/projects": """
+        <title>Example projects</title>
+        <main><table>
+          <tr><th>Project</th><th>Deadline</th><th>Status</th></tr>
+          <tr><td><a href="/project/draft">Draft plan</a></td>
+              <td>Deadline: March 3</td><td>Completed</td></tr>
+          <tr><td><a href="/project/map">Site map</a></td>
+              <td>Due <time datetime="2099-03-10T10:00:00+00:00">March 10</time></td>
+              <td>Not submitted</td></tr>
+        </table></main>
+    """,
     "/course/work": """
         <title>Example course</title>
         <main><h1>Assignments</h1><ul>
@@ -54,6 +65,16 @@ def check_course(url, state):
     assert state["last_metrics"]["model_calls"] == 0
 
 
+def check_projects(url, state):
+    """Read a different site layout through the same browser reader."""
+    source = f"{url}/projects"
+    report = background_.run_background(f"/check {source}", state)
+    assert "Completed" in report and "Draft plan | Deadline: March 3 | completed" in report, report
+    assert "Due next" in report and "Site map | Due March 10 | not submitted" in report, report
+    assert f"{url}/project/map" in report
+    assert state["last_metrics"]["model_calls"] == 0
+
+
 def main():
     """Run with a fresh temporary Chrome profile and local watch database."""
     with TemporaryDirectory() as directory, make_server("127.0.0.1", 0, fixture_site) as server:
@@ -64,6 +85,7 @@ def main():
             state = {"_profile": root / "chrome", "_background_db": root / "watch.sqlite3"}
             url = f"http://127.0.0.1:{server.server_port}"
             check_course(url, state)
+            check_projects(url, state)
         finally:
             server.shutdown()
             thread.join(timeout=5)
