@@ -302,6 +302,16 @@ def test_detail_links_stay_inside_the_approved_folder():
             background_.detail_prefix(value)
 
 
+def test_detail_permission_can_be_set_and_cleared():
+    with TemporaryDirectory() as folder:
+        state = {"_background_db": Path(folder) / "watches.sqlite3"}
+        background_.save_watch("Course", "https://example.test/classes/440", state)
+        background_.save_details("Course", "/classes/440/work/", state)
+        assert background_.get_watch("Course", state)["details"] == "/classes/440/work/"
+        background_.save_details("Course", "off", state)
+        assert background_.get_watch("Course", state)["details"] == ""
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -319,6 +329,7 @@ def load_tests(loader, tests, pattern):
         test_agenda_reports_missing_status_and_links,
         test_check_selects_the_agenda_when_the_page_has_work_items,
         test_detail_links_stay_inside_the_approved_folder,
+        test_detail_permission_can_be_set_and_cleared,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

@@ -124,6 +124,26 @@ def detail_link(url, origin, prefix):
     return url
 
 
+def update_watch(name, state, change):
+    """Update a saved source in one transaction, keeping concurrent edits intact."""
+    with closing(watch_database(state)) as database, database:
+        database.execute("BEGIN IMMEDIATE")
+        key = watch_key(name)
+        row = database.execute("SELECT data FROM watches WHERE id = ?", (key,)).fetchone()
+        if row is None:
+            raise ValueError("No source has that name. Save it with /watch NAME | URL first.")
+        watch = decode_watch(row[0])
+        change(watch)
+        database.execute("UPDATE watches SET data = ? WHERE id = ?", (encode_watch(watch), key))
+    return watch
+
+
+def save_details(name, prefix, state):
+    """Remember an approved folder, or use 'off' to stop following detail links."""
+    prefix = "" if prefix.casefold() == "off" else detail_prefix(prefix)
+    return update_watch(name, state, lambda watch: watch.update(details=prefix))
+
+
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
     if not isinstance(url, str) or not url or len(url) > 2048:
