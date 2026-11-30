@@ -42,6 +42,8 @@ def open_source(page, url):
         if response is not None and response.status in (401, 403):
             raise RuntimeError("This page needs access. Sign in with Chexsa's background profile.")
         raise RuntimeError("The approved page did not load successfully.")
+    if page.locator('input[type="password"]:visible').count():
+        raise RuntimeError("This page is asking you to sign in to the background profile.")
     return page.url
 
 

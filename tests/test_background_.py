@@ -43,9 +43,19 @@ def test_manual_sign_in_uses_the_background_profile_visibly():
     assert "verify access" in message
 
 
+def test_open_source_refuses_a_sign_in_form_on_the_same_site():
+    """Some services put their sign-in form at the usual source URL."""
+    page = Mock(url="https://example.test/work")
+    page.goto.return_value.ok = True
+    page.locator.return_value.count.return_value = 1
+    with unittest.TestCase().assertRaisesRegex(RuntimeError, "asking you to sign in"):
+        background_.open_source(page, page.url)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
+        test_open_source_refuses_a_sign_in_form_on_the_same_site,
     ))
