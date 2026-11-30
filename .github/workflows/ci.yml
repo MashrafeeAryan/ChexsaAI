@@ -31,3 +31,6 @@ jobs:
       - name: Check guarded browser workflows without API calls
         timeout-minutes: 5
         run: python tests/browser_workflows_integration_.py --quiet
+      - name: Check background Chrome reports without accounts or API calls
+        timeout-minutes: 5
+        run: python tests/browser_background_integration_.py
