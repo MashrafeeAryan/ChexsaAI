@@ -283,6 +283,32 @@ def instruction_excerpt(text):
     return ""
 
 
+def read_details(page, origin, prefix, items, state):
+    """Read up to four approved task pages and keep each result tied to its link."""
+    results = {}
+    for group in agenda_groups(items).values():
+        for item in group:
+            if item["status"] in {"submitted", "completed"}:
+                continue
+            link = detail_link(item["url"], origin, prefix)
+            if link is None or link in results:
+                continue
+            if len(results) == 4:
+                return results
+            check_cancelled(state)
+            try:
+                open_source(page, link)
+                if detail_link(page.url, origin, prefix) != link:
+                    raise RuntimeError("The detail page redirected.")
+                reading = read_source(page, origin)
+            except (RuntimeError, Error):
+                results[link] = None
+                continue
+            results[link] = instruction_excerpt(reading["text"])
+    check_cancelled(state)
+    return results
+
+
 def check_source(url, state):
     """Read one source in its own headless browser and close it when done."""
     origin = source_origin(url)

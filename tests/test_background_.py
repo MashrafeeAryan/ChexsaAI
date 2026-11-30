@@ -326,6 +326,26 @@ def test_instructions_excerpts_come_from_labeled_page_text():
     assert background_.instruction_excerpt("Samples for what to submit") == ""
 
 
+def test_detail_reads_are_bounded_and_skip_completed_work():
+    root = "https://example.test"
+    page = Mock()
+    items = [
+        {"url": f"{root}/work/{i}", "status": "submitted" if i == 0 else "", "timestamp": ""}
+        for i in range(7)
+    ]
+
+    def navigate(page, link):
+        page.url = link
+
+    with (
+        patch.object(background_, "open_source", side_effect=navigate) as visit,
+        patch.object(background_, "read_source", return_value={"text": "What to submit: One PDF"}),
+    ):
+        details = background_.read_details(page, background_.source_origin(root), "/work/", items, {})
+    assert list(details) == [f"{root}/work/{i}" for i in range(1, 5)]
+    assert set(details.values()) == {"One PDF"} and visit.call_count == 4
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -346,6 +366,7 @@ def load_tests(loader, tests, pattern):
         test_detail_permission_can_be_set_and_cleared,
         test_details_command_requires_a_saved_source,
         test_instructions_excerpts_come_from_labeled_page_text,
+        test_detail_reads_are_bounded_and_skip_completed_work,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
