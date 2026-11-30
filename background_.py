@@ -309,7 +309,7 @@ def read_details(page, origin, prefix, items, state):
     return results
 
 
-def check_source(url, state):
+def check_source(url, state, *, details=""):
     """Read one source in its own headless browser and close it when done."""
     origin = source_origin(url)
     check_cancelled(state)
@@ -319,6 +319,8 @@ def check_source(url, state):
         check_cancelled(state)
         reading = read_source(page, origin)
         check_cancelled(state)
+        if details:
+            reading["details"] = read_details(page, origin, details, agenda_items(reading), state)
     return reading
 
 
@@ -457,9 +459,12 @@ def run_background(message, state):
     if len(parts) == 2 and parts[0].casefold() == "/forget-watch":
         return "Source removed." if forget_watch(parts[1], state) else "No source has that name."
     if len(parts) == 2 and parts[0].casefold() in ("/check", "check"):
-        url = resolve_source(parts[1], state)
+        target = parts[1]
+        watch = None if target.casefold().startswith(("https://", "http://")) else get_watch(target, state)
+        url = watch["url"] if watch else target
+        details = watch.get("details", "") if watch else ""
         with measure_task(state):
-            reading = check_source(url, state)
+            reading = check_source(url, state, details=details) if details else check_source(url, state)
             items = agenda_items(reading)
             report = format_agenda(reading, items) if items else format_source(reading)
             record_outcome("verified")

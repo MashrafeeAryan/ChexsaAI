@@ -346,6 +346,23 @@ def test_detail_reads_are_bounded_and_skip_completed_work():
     assert set(details.values()) == {"One PDF"} and visit.call_count == 4
 
 
+def test_saved_scope_is_used_only_for_the_named_source():
+    with TemporaryDirectory() as folder:
+        state = {"_background_db": Path(folder) / "watches.sqlite3"}
+        url = "https://example.test/work"
+        background_.save_watch("Course", url, state)
+        background_.save_details("Course", "/work/", state)
+        with (
+            patch.object(background_, "check_source", return_value={"links": []}) as check,
+            patch.object(background_, "format_source", return_value="Report"),
+        ):
+            background_.run_background("Check Course", state)
+            check.assert_called_once_with(url, state, details="/work/")
+            check.reset_mock()
+            background_.run_background(f"/check {url}", state)
+            check.assert_called_once_with(url, state)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -367,6 +384,7 @@ def load_tests(loader, tests, pattern):
         test_details_command_requires_a_saved_source,
         test_instructions_excerpts_come_from_labeled_page_text,
         test_detail_reads_are_bounded_and_skip_completed_work,
+        test_saved_scope_is_used_only_for_the_named_source,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
