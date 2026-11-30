@@ -347,6 +347,8 @@ def install_read_rules(page, origin):
         route.continue_()
 
     page.context.route("**/*", intercept)
+    # WebSocket messages use a separate channel from normal page requests.
+    page.context.route_web_socket("**/*", lambda socket: socket.close())
 
 
 def read_source(page, origin):
