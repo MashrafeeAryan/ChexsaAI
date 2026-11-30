@@ -534,6 +534,12 @@ def test_browser_read_rules_close_websockets():
     socket.close.assert_called_once_with()
 
 
+def test_task_table_cells_keep_dates_and_status_separate():
+    row = "Report\tDeadline: Dec 1\tStatus: Not submitted"
+    assert background_.item_status(row) == "not submitted"
+    assert background_.due_label(row) == "Deadline: Dec 1"
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -571,6 +577,7 @@ def load_tests(loader, tests, pattern):
         test_run_due_executes_the_claimed_source_without_opening_other_sites,
         test_terminal_can_run_one_scheduled_check_and_exit,
         test_browser_read_rules_close_websockets,
+        test_task_table_cells_keep_dates_and_status_separate,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

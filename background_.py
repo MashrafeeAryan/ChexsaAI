@@ -454,11 +454,16 @@ def check_source(url, state, *, details=""):
     return reading
 
 
+def evidence_lines(text):
+    """Split visual lines and table cells without joining their labels."""
+    return [line.strip() for line in text.replace(chr(9), chr(10)).splitlines() if line.strip()]
+
+
 def item_status(text):
     """Read an explicit status line, such as 'Status: Missing'."""
     states = {"missing", "overdue", "not submitted", "submitted", "completed"}
-    for line in text.splitlines():
-        label = line.strip().casefold()
+    for line in evidence_lines(text):
+        label = line.casefold()
         if label.startswith("status:"):
             label = label.partition(":")[2].strip()
         if label in states:
@@ -468,8 +473,7 @@ def item_status(text):
 
 def due_label(text):
     """Keep the source's time wording. Example: 'Due Nov 30 at 11:59 PM'."""
-    for line in text.splitlines():
-        line = line.strip()
+    for line in evidence_lines(text):
         if re.fullmatch(r"(?:due|deadline)[: ]+.+", line, re.IGNORECASE):
             return line[:200]
     return ""
