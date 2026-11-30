@@ -452,6 +452,18 @@ def test_change_report_includes_updated_status_and_source_links():
     assert item["url"] in report
 
 
+def test_weekly_time_uses_the_next_local_occurrence():
+    from datetime import datetime
+
+    day, minute = background_.schedule_time(" mon 09:00 ")
+    monday = datetime(2026, 11, 30, 9, 0).timestamp()
+    assert background_.next_weekly(day, minute, monday - 1) == monday
+    assert datetime.fromtimestamp(background_.next_weekly(day, minute, monday)) == datetime(2026, 12, 7, 9, 0)
+    for text in ("Tue 25:00", "Mon 9AM", "Tomorrow 09:00"):
+        with unittest.TestCase().assertRaises(ValueError):
+            background_.schedule_time(text)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -482,6 +494,7 @@ def load_tests(loader, tests, pattern):
         test_agenda_changes_track_visible_updates_without_inferring_removals,
         test_partial_reads_do_not_replace_work_evidence,
         test_change_report_includes_updated_status_and_source_links,
+        test_weekly_time_uses_the_next_local_occurrence,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

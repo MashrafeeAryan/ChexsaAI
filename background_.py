@@ -201,6 +201,30 @@ def format_changes(watch):
     return "\n".join(lines) or "No new or updated work was visible."
 
 
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def schedule_time(value):
+    """Read a weekly time such as 'Mon 09:00' in this machine's local time."""
+    parts = value.casefold().split()
+    if len(parts) == 2 and parts[0] in WEEKDAYS:
+        hours = re.fullmatch(r"([01][0-9]|2[0-3]):([0-5][0-9])", parts[1])
+        if hours:
+            return WEEKDAYS.index(parts[0]), int(hours[1]) * 60 + int(hours[2])
+    raise ValueError("Use a weekday and a 24-hour time, such as Mon 09:00.")
+
+
+def next_weekly(day, minute, after):
+    """Find the next local occurrence strictly after a given time."""
+    local = datetime.fromtimestamp(after)
+    candidate = (local + timedelta(days=(day - local.weekday()) % 7)).replace(
+        hour=minute // 60, minute=minute % 60, second=0, microsecond=0,
+    )
+    if candidate.timestamp() <= after:
+        candidate += timedelta(days=7)
+    return candidate.timestamp()
+
+
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
     if not isinstance(url, str) or not url or len(url) > 2048:
