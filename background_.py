@@ -573,6 +573,21 @@ def resolve_source(target, state):
     return get_watch(target, state)["url"]
 
 
+def report_source(url, state, watch=None):
+    """Read and report one specific source, saving the result for named checks."""
+    url = watch["url"] if watch else url
+    details = watch.get("details", "") if watch else ""
+    with measure_task(state):
+        reading = check_source(url, state, details=details) if details else check_source(url, state)
+        items = agenda_items(reading)
+        report = format_agenda(reading, items) if items else format_source(reading)
+        check_cancelled(state)
+        if watch is not None:
+            save_report(watch, state, report, datetime.now().timestamp(), items, truncated=reading["truncated"])
+        record_outcome("verified")
+        return report
+
+
 def run_background(message, state):
     """Handle an explicit check or sign-in command. Example: /check https://example.test/work."""
     parts = message.strip().split(maxsplit=1)
@@ -616,17 +631,7 @@ def run_background(message, state):
     if len(parts) == 2 and parts[0].casefold() in ("/check", "check"):
         target = parts[1]
         watch = None if target.casefold().startswith(("https://", "http://")) else get_watch(target, state)
-        url = watch["url"] if watch else target
-        details = watch.get("details", "") if watch else ""
-        with measure_task(state):
-            reading = check_source(url, state, details=details) if details else check_source(url, state)
-            items = agenda_items(reading)
-            report = format_agenda(reading, items) if items else format_source(reading)
-            check_cancelled(state)
-            if watch is not None:
-                save_report(watch, state, report, datetime.now().timestamp(), items, truncated=reading["truncated"])
-            record_outcome("verified")
-            return report
+        return report_source(target, state, watch)
     if len(parts) == 2 and parts[0].casefold() == "/signin":
         if not state.get("_interactive_signin"):
             return "Run chexsa background in a terminal and use /signin there."
