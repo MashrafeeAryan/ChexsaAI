@@ -1,5 +1,6 @@
 """Run real background Chrome checks against local websites only."""
 
+from datetime import datetime
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -102,6 +103,19 @@ def check_profile(url, state):
     assert "Private fixture report" in report, report
 
 
+def check_saved_and_scheduled_report(state):
+    """A due run writes a report once and the report can be read after restart."""
+    name = "Example Course"
+    watch = background_.save_weekly(name, "Mon 09:00", state, now=datetime.now().timestamp())
+    due_at = watch["schedule"]["next"]
+    report = background_.run_due(state, now=due_at)
+    assert "Field Notes" in report and "Upload one PDF" in report, report
+    assert background_.run_due(state, now=due_at) == "No weekly check is due."
+    restarted = {"_background_db": state["_background_db"]}
+    assert report in background_.run_background(f"/last {name}", restarted)
+    assert background_.run_background(f"/changes {name}", restarted) == "No new or updated work was visible."
+
+
 def main():
     """Run with a fresh temporary Chrome profile and local watch database."""
     with TemporaryDirectory() as directory, make_server("127.0.0.1", 0, fixture_site) as server:
@@ -114,6 +128,7 @@ def main():
             check_course(url, state)
             check_projects(url, state)
             check_profile(url, state)
+            check_saved_and_scheduled_report(state)
         finally:
             server.shutdown()
             thread.join(timeout=5)
