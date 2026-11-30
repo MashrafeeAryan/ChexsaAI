@@ -311,6 +311,25 @@ def agenda_groups(items, now=None):
     return groups
 
 
+def format_agenda(reading, items):
+    """Show the work first, with each item's own link and original deadline."""
+    lines = [reading["title"] or "Background check", reading["url"]]
+    for heading, group in agenda_groups(items).items():
+        if not group:
+            continue
+        lines.extend(["", heading])
+        for item in group[:12]:
+            summary = " | ".join(value for value in (item["label"], item["due"], item["status"]) if value)
+            lines.extend([f"- {summary}", f"  {item['url']}"])
+        if len(group) > 12:
+            lines.append(f"  {len(group) - 12} more items in this group.")
+    if any(not item["status"] for item in items):
+        lines.extend(["", "Some items have no visible completion status."])
+    if reading["truncated"]:
+        lines.extend(["", "The report shows only part of this page."])
+    return "\n".join(lines)
+
+
 def format_source(reading):
     """Show the visible text and where it came from, even without an AI model."""
     lines = [reading["title"] or "Background check", reading["url"], ""]

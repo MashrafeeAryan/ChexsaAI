@@ -269,6 +269,16 @@ def test_agenda_only_calls_a_past_date_overdue_with_incomplete_status():
     assert groups["Completed"][0]["status"] == "submitted"
 
 
+def test_agenda_reports_missing_status_and_links():
+    reading = {"title": "Course", "url": "https://example.test/work", "truncated": False}
+    item = {"label": "Exercise", "url": "https://example.test/item", "status": "",
+            "due": "Due Friday", "timestamp": ""}
+    report = background_.format_agenda(reading, [item])
+    assert "Exercise | Due Friday" in report and item["url"] in report
+    assert "no visible completion status" in report
+    assert "Overdue or missing" not in report
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -283,6 +293,7 @@ def load_tests(loader, tests, pattern):
         test_due_timestamp_requires_a_clear_label_and_time_zone,
         test_agenda_uses_rows_with_deadlines_or_status,
         test_agenda_only_calls_a_past_date_overdue_with_incomplete_status,
+        test_agenda_reports_missing_status_and_links,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
