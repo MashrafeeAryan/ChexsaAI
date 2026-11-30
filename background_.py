@@ -4,6 +4,7 @@ import json
 import re
 import sqlite3
 from contextlib import closing
+from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 
@@ -253,6 +254,21 @@ def due_label(text):
         if re.fullmatch(r"(?:due|deadline)[: ]+.+", line, re.IGNORECASE):
             return line[:200]
     return ""
+
+
+def due_timestamp(times):
+    """Use a time for sorting only when the page labels it due and gives its time zone."""
+    matches = set()
+    for time in times:
+        if not due_label(time["context"]):
+            continue
+        try:
+            value = datetime.fromisoformat(time["value"])
+        except ValueError:
+            continue
+        if value.tzinfo is not None:
+            matches.add(value)
+    return next(iter(matches)).isoformat() if len(matches) == 1 else ""
 
 
 def format_source(reading):
