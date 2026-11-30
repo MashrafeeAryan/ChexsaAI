@@ -92,6 +92,8 @@ def open_background_browser(*, profile=None, visible=False):
             user_data_dir=str(profile if profile is not None else background_profile_path()),
             channel="chrome",
             headless=not visible,
+            # Background request rules must see requests made by the page.
+            service_workers="allow" if visible else "block",
             args=["--no-first-run", "--no-default-browser-check"],
         )
         old_pages = list(context.pages)

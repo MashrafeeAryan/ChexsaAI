@@ -20,6 +20,7 @@ class BrowserActionInputTests(unittest.TestCase):
             user_data_dir="test-profile",
             channel="chrome",
             headless=True,
+            service_workers="block",
             args=["--no-first-run", "--no-default-browser-check"],
         )
         self.assertIs(page, chromium.launch_persistent_context.return_value.new_page.return_value)
