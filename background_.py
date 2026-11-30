@@ -271,6 +271,24 @@ def due_timestamp(times):
     return next(iter(matches)).isoformat() if len(matches) == 1 else ""
 
 
+def agenda_items(reading):
+    """Turn rows with deadline or status evidence into sourced work items."""
+    items, seen = [], set()
+    for link in reading["links"]:
+        status = item_status(link["nearby"])
+        due = due_label(link["nearby"])
+        stamp = due_timestamp(link.get("times", []))
+        if (not status and not due and not stamp) or link["url"] == reading["url"]:
+            continue
+        key = (link["url"], link["label"])
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append({"label": link["label"], "url": link["url"], "status": status,
+                      "due": due, "timestamp": stamp})
+    return items
+
+
 def format_source(reading):
     """Show the visible text and where it came from, even without an AI model."""
     lines = [reading["title"] or "Background check", reading["url"], ""]

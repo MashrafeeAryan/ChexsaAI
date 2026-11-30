@@ -242,6 +242,17 @@ def test_due_timestamp_requires_a_clear_label_and_time_zone():
     assert background_.due_timestamp([source, {**source, "value": "2026-12-02T00:00:00Z"}]) == ""
 
 
+def test_agenda_uses_rows_with_deadlines_or_status():
+    root = "https://example.test"
+    reading = {"url": root + "/work", "links": [
+        {"label": "Course Home", "url": root + "/", "nearby": "Course Home"},
+        {"label": "Report", "url": root + "/report", "nearby": "Report\nDue Dec 2"},
+    ]}
+    assert background_.agenda_items(reading) == [
+        {"label": "Report", "url": root + "/report", "status": "", "due": "Due Dec 2", "timestamp": ""},
+    ]
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -254,6 +265,7 @@ def load_tests(loader, tests, pattern):
         test_item_status_requires_an_explicit_status_line,
         test_due_label_keeps_the_pages_wording,
         test_due_timestamp_requires_a_clear_label_and_time_zone,
+        test_agenda_uses_rows_with_deadlines_or_status,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
