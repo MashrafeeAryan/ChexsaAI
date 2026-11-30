@@ -4,12 +4,13 @@ import json
 import re
 import sqlite3
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
 from unicodedata import normalize
 from urllib.parse import unquote, urlsplit, urlunsplit
+from uuid import uuid4
 
 from playwright.sync_api import Error
 
@@ -63,7 +64,7 @@ def save_watch(name, url, state):
     """Save one explicitly chosen URL. Keep an existing name tied to its source."""
     name = watch_name(name)
     url = approved_link(url, source_origin(url))
-    watch = {"name": name, "url": url}
+    watch = {"name": name, "url": url, "id": uuid4().hex}
     with closing(watch_database(state)) as database, database:
         try:
             database.execute("INSERT INTO watches VALUES (?, ?)", (watch_key(name), encode_watch(watch)))

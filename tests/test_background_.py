@@ -374,6 +374,16 @@ def test_report_shows_instruction_excerpts_and_unavailable_details():
     assert "The detail page could not be read." in report
 
 
+def test_a_recreated_watch_does_not_share_the_old_registration():
+    with TemporaryDirectory() as folder:
+        state = {"_background_db": Path(folder) / "watches.sqlite3"}
+        url = "https://example.test/work"
+        first = background_.save_watch("Course", url, state)
+        background_.forget_watch("Course", state)
+        second = background_.save_watch("Course", url, state)
+        assert first["id"] != second["id"]
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -397,6 +407,7 @@ def load_tests(loader, tests, pattern):
         test_detail_reads_are_bounded_and_skip_completed_work,
         test_saved_scope_is_used_only_for_the_named_source,
         test_report_shows_instruction_excerpts_and_unavailable_details,
+        test_a_recreated_watch_does_not_share_the_old_registration,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
