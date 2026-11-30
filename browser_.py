@@ -76,6 +76,12 @@ def open_browser():
         raise
 
 
+def background_profile_path():
+    """Keep the task browser's sign-ins apart from the regular browser."""
+    local_data = Path(os.environ.get("LOCALAPPDATA", str(Path.home())))
+    return local_data / "Chexsa" / "background-chrome"
+
+
 def list_tabs(current):
     """Return a bounded list of open web tabs and keep their objects separate."""
     targets, descriptions = {}, []

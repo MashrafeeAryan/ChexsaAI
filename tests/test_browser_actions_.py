@@ -1,11 +1,23 @@
 """Check grouped action inputs without launching Chrome or calling a model."""
 
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import browser_
 
 from observations_ import shown_control_ids, validate_action_group, validate_wait
 
 
 class BrowserActionInputTests(unittest.TestCase):
+    def test_background_profile_uses_a_separate_folder(self):
+        """Background tasks cannot accidentally reuse the regular Chrome profile."""
+        with patch.dict("os.environ", {"LOCALAPPDATA": "C:/example"}):
+            self.assertEqual(
+                browser_.background_profile_path(),
+                Path("C:/example/Chexsa/background-chrome"),
+            )
+
     def test_only_visible_numeric_labels_become_targets(self):
         """Both engines ignore malformed IDs and lookalike IDs inside names."""
         lines = '\n'.join(('[12] button "[99] No"', '[3, 4] Edit "Text"', '[true] button "Bad"'))
