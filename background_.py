@@ -289,6 +289,28 @@ def agenda_items(reading):
     return items
 
 
+def agenda_groups(items, now=None):
+    """Separate overdue, upcoming, completed, and unsorted page items."""
+    now = now or datetime.now().astimezone()
+    groups = {"Overdue or missing": [], "Due next": [], "Other visible items": [], "Completed": []}
+    for item in items:
+        status = item["status"]
+        stamp = datetime.fromisoformat(item["timestamp"]) if item["timestamp"] else None
+        if status in {"submitted", "completed"}:
+            group = "Completed"
+        elif status in {"overdue", "missing"} or (
+            status == "not submitted" and stamp is not None and stamp < now
+        ):
+            group = "Overdue or missing"
+        elif stamp is not None and stamp >= now:
+            group = "Due next"
+        else:
+            group = "Other visible items"
+        groups[group].append(item)
+    groups["Due next"].sort(key=lambda item: datetime.fromisoformat(item["timestamp"]))
+    return groups
+
+
 def format_source(reading):
     """Show the visible text and where it came from, even without an AI model."""
     lines = [reading["title"] or "Background check", reading["url"], ""]

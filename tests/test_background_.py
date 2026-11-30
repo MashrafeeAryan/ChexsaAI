@@ -253,6 +253,22 @@ def test_agenda_uses_rows_with_deadlines_or_status():
     ]
 
 
+def test_agenda_only_calls_a_past_date_overdue_with_incomplete_status():
+    from datetime import datetime
+
+    now = datetime.fromisoformat("2026-12-02T12:00:00+00:00")
+    earlier = {"label": "Old", "status": "", "timestamp": "2026-12-01T22:00:00+00:00"}
+    future = {"label": "Next", "status": "", "timestamp": "2026-12-03T22:00:00+00:00"}
+    groups = background_.agenda_groups(
+        [earlier, future, {**earlier, "status": "not submitted"},
+         {**earlier, "status": "submitted"}], now=now,
+    )
+    assert groups["Other visible items"] == [earlier]
+    assert groups["Due next"] == [future]
+    assert groups["Overdue or missing"][0]["status"] == "not submitted"
+    assert groups["Completed"][0]["status"] == "submitted"
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -266,6 +282,7 @@ def load_tests(loader, tests, pattern):
         test_due_label_keeps_the_pages_wording,
         test_due_timestamp_requires_a_clear_label_and_time_zone,
         test_agenda_uses_rows_with_deadlines_or_status,
+        test_agenda_only_calls_a_past_date_overdue_with_incomplete_status,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
