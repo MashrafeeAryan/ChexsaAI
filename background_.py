@@ -246,6 +246,15 @@ def item_status(text):
     return ""
 
 
+def due_label(text):
+    """Keep the source's time wording. Example: 'Due Nov 30 at 11:59 PM'."""
+    for line in text.splitlines():
+        line = line.strip()
+        if re.fullmatch(r"(?:due|deadline)[: ]+.+", line, re.IGNORECASE):
+            return line[:200]
+    return ""
+
+
 def format_source(reading):
     """Show the visible text and where it came from, even without an AI model."""
     lines = [reading["title"] or "Background check", reading["url"], ""]

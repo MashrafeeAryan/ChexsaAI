@@ -229,6 +229,11 @@ def test_item_status_requires_an_explicit_status_line():
     assert background_.item_status("Submitted") == "submitted"
 
 
+def test_due_label_keeps_the_pages_wording():
+    assert background_.due_label("Report\nDue Nov 30 at 11:59 PM") == "Due Nov 30 at 11:59 PM"
+    assert background_.due_label("This is due when ready") == ""
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -239,6 +244,7 @@ def load_tests(loader, tests, pattern):
         test_watch_commands_manage_sources_without_opening_a_browser,
         test_check_and_sign_in_accept_a_saved_name,
         test_item_status_requires_an_explicit_status_line,
+        test_due_label_keeps_the_pages_wording,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
