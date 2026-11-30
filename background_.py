@@ -69,3 +69,19 @@ def approved_link(url, origin):
         return None
     address = urlsplit(url)
     return urlunsplit(address._replace(fragment=""))
+
+
+def install_read_rules(page, origin):
+    """Block write methods and main-page navigation to unapproved sites."""
+    def intercept(route):
+        request = route.request
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            route.abort()
+            return
+        if request.is_navigation_request() and request.resource_type == "document":
+            if approved_link(request.url, origin) is None:
+                route.abort()
+                return
+        route.continue_()
+
+    page.context.route("**/*", intercept)

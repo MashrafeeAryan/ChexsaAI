@@ -60,6 +60,28 @@ def test_link_filter_keeps_same_origin_and_drops_fragments():
         assert background_.approved_link(url, origin) is None
 
 
+def test_read_rules_allow_same_site_pages_but_block_writes():
+    """The task may read ordinary page assets, while writes and other sites' documents stop."""
+    page = Mock()
+    background_.install_read_rules(page, ("https", "example.test", 443))
+    intercept = page.context.route.call_args.args[1]
+    for method, url, document, allowed in (
+        ("GET", "https://example.test/next", True, True),
+        ("GET", "https://else.test/next", True, False),
+        ("GET", "https://cdn.example.test/style", False, True),
+        ("POST", "https://example.test/update", False, False),
+        ("DELETE", "https://example.test/delete", False, False),
+    ):
+        route = Mock()
+        route.request.method = method
+        route.request.url = url
+        route.request.resource_type = "document" if document else "stylesheet"
+        route.request.is_navigation_request.return_value = document
+        intercept(route)
+        assert route.continue_.called is allowed
+        assert route.abort.called is not allowed
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_source_origin_uses_the_real_host_and_port,
@@ -67,4 +89,5 @@ def load_tests(loader, tests, pattern):
         test_manual_sign_in_uses_the_background_profile_visibly,
         test_open_source_refuses_a_sign_in_form_on_the_same_site,
         test_link_filter_keeps_same_origin_and_drops_fragments,
+        test_read_rules_allow_same_site_pages_but_block_writes,
     ))
