@@ -175,11 +175,23 @@ def test_watch_storage_keeps_urls_private_and_refuses_replacement():
         database.close()
 
 
+def test_watch_lookup_and_listing_use_saved_display_names():
+    with TemporaryDirectory() as folder:
+        state = {"_background_db": Path(folder) / "watches.sqlite3"}
+        background_.save_watch("Work", "https://example.test/", state)
+        background_.save_watch("PSE 440", "https://example.test/class", state)
+        assert background_.get_watch(" pse  440 ", state)["name"] == "PSE 440"
+        assert [watch["name"] for watch in background_.list_watches(state)] == ["PSE 440", "Work"]
+        with unittest.TestCase().assertRaisesRegex(ValueError, "No source"):
+            background_.get_watch("Another class", state)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
         test_watch_names_are_short_normalized_labels,
         test_watch_storage_keeps_urls_private_and_refuses_replacement,
+        test_watch_lookup_and_listing_use_saved_display_names,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

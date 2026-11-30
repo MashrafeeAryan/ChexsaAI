@@ -70,6 +70,22 @@ def save_watch(name, url, state):
     return watch
 
 
+def get_watch(name, state):
+    """Look up the source the user saved under this name."""
+    with closing(watch_database(state)) as database:
+        row = database.execute("SELECT data FROM watches WHERE id = ?", (watch_key(name),)).fetchone()
+    if row is None:
+        raise ValueError("No source has that name. Save it with /watch NAME | URL first.")
+    return decode_watch(row[0])
+
+
+def list_watches(state):
+    """Show the saved sources in name order."""
+    with closing(watch_database(state)) as database:
+        rows = database.execute("SELECT data FROM watches").fetchall()
+    return sorted((decode_watch(row[0]) for row in rows), key=lambda watch: watch["name"].casefold())
+
+
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
     if not isinstance(url, str) or not url or len(url) > 2048:
