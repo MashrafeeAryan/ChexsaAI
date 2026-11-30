@@ -588,6 +588,22 @@ def report_source(url, state, watch=None):
         return report
 
 
+def run_due(state, *, now=None):
+    """Run the oldest due source once. A failed check can be run manually."""
+    now = datetime.now().timestamp() if now is None else now
+    watches = list_watches(state)
+    due = sorted(
+        (watch for watch in watches if watch.get("schedule", {}).get("next", now + 1) <= now),
+        key=lambda watch: watch["schedule"]["next"],
+    )
+    for watch in due:
+        check_cancelled(state)
+        claimed = claim_weekly(watch, state, now)
+        if claimed is not None:
+            return report_source(claimed["url"], state, claimed)
+    return "No weekly check is due."
+
+
 def run_background(message, state):
     """Handle an explicit check or sign-in command. Example: /check https://example.test/work."""
     parts = message.strip().split(maxsplit=1)
@@ -620,6 +636,8 @@ def run_background(message, state):
     if len(parts) == 2 and parts[0].casefold() == "/unschedule":
         stop_weekly(parts[1], state)
         return "Weekly check removed."
+    if message.strip().casefold() == "/run-due":
+        return run_due(state)
     if message.strip().casefold() == "/schedule":
         return "\n".join(
             format_schedule(watch) for watch in list_watches(state) if "schedule" in watch

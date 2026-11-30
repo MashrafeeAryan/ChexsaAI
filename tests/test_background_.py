@@ -496,6 +496,19 @@ def test_due_check_can_only_be_claimed_once():
         assert background_.claim_weekly(watch, state, due) is None
 
 
+def test_run_due_executes_the_claimed_source_without_opening_other_sites():
+    with TemporaryDirectory() as folder:
+        state = {"_background_db": Path(folder) / "watches.sqlite3"}
+        url = "https://example.test/private"
+        background_.save_watch("Course", url, state)
+        watch = background_.save_weekly("Course", "Mon 09:00", state, now=1800000000)
+        due = watch["schedule"]["next"]
+        with patch.object(background_, "report_source", return_value="Done") as check:
+            assert background_.run_due(state, now=due) == "Done"
+            assert background_.run_due(state, now=due) == "No weekly check is due."
+        assert check.call_count == 1 and check.call_args.args[0] == url
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -530,6 +543,7 @@ def load_tests(loader, tests, pattern):
         test_weekly_schedule_can_be_removed_without_forgetting_the_source,
         test_weekly_commands_register_list_and_cancel_the_schedule,
         test_due_check_can_only_be_claimed_once,
+        test_run_due_executes_the_claimed_source_without_opening_other_sites,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
