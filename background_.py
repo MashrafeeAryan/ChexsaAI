@@ -145,6 +145,24 @@ def save_details(name, prefix, state):
     return update_watch(name, state, lambda watch: watch.update(details=prefix))
 
 
+def save_report(watch, state, report, checked_at):
+    """Keep the last good report. Ignore a run whose source was changed meanwhile."""
+    def save(current):
+        if (
+            (current.get("id"), current["url"], current.get("details"))
+            != (watch.get("id"), watch["url"], watch.get("details"))
+            or current.get("report_at", 0) > checked_at
+        ):
+            return
+        current.update(report=report, report_at=checked_at)
+
+    try:
+        update_watch(watch["name"], state, save)
+    except ValueError:
+        # A source can be removed while Chrome is still reading it.
+        return
+
+
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
     if not isinstance(url, str) or not url or len(url) > 2048:
