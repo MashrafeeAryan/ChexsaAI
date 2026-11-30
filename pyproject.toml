@@ -44,6 +44,7 @@ py-modules = [
     "agent_",
     "app_",
     "app_runtime_",
+    "background_",
     "browser_",
     "cli_",
     "desktop_",
