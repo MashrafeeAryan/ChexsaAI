@@ -464,6 +464,16 @@ def test_weekly_time_uses_the_next_local_occurrence():
             background_.schedule_time(text)
 
 
+def test_weekly_schedule_can_be_removed_without_forgetting_the_source():
+    with TemporaryDirectory() as folder:
+        state = {"_background_db": Path(folder) / "watches.sqlite3"}
+        watch = background_.save_watch("Course", "https://example.test/", state)
+        scheduled = background_.save_weekly("Course", "Mon 09:00", state, now=1800000000)
+        assert scheduled["schedule"]["next"] > 1800000000
+        background_.stop_weekly("Course", state)
+        assert background_.get_watch("Course", state) == watch
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -495,6 +505,7 @@ def load_tests(loader, tests, pattern):
         test_partial_reads_do_not_replace_work_evidence,
         test_change_report_includes_updated_status_and_source_links,
         test_weekly_time_uses_the_next_local_occurrence,
+        test_weekly_schedule_can_be_removed_without_forgetting_the_source,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

@@ -225,6 +225,19 @@ def next_weekly(day, minute, after):
     return candidate.timestamp()
 
 
+def save_weekly(name, value, state, *, now=None):
+    """Save a weekly instruction for a source the user has already approved."""
+    day, minute = schedule_time(value)
+    now = datetime.now().timestamp() if now is None else now
+    schedule = {"day": day, "minute": minute, "next": next_weekly(day, minute, now)}
+    return update_watch(name, state, lambda watch: watch.update(schedule=schedule))
+
+
+def stop_weekly(name, state):
+    """Turn off a weekly check and leave its saved source and report available."""
+    return update_watch(name, state, lambda watch: watch.pop("schedule", None))
+
+
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
     if not isinstance(url, str) or not url or len(url) > 2048:
