@@ -10,6 +10,20 @@ from observations_ import shown_control_ids, validate_action_group, validate_wai
 
 
 class BrowserActionInputTests(unittest.TestCase):
+    def test_background_browser_does_not_attach_to_personal_chrome(self):
+        """Start a headless Chrome using the specified dedicated folder."""
+        with patch.object(browser_, "sync_playwright") as start:
+            runtime, page = browser_.open_background_browser(profile=Path("test-profile"))
+        chromium = runtime.chromium
+        chromium.connect_over_cdp.assert_not_called()
+        chromium.launch_persistent_context.assert_called_once_with(
+            user_data_dir="test-profile",
+            channel="chrome",
+            headless=True,
+            args=["--no-first-run", "--no-default-browser-check"],
+        )
+        self.assertIs(page, chromium.launch_persistent_context.return_value.new_page.return_value)
+
     def test_background_profile_uses_a_separate_folder(self):
         """Background tasks cannot accidentally reuse the regular Chrome profile."""
         with patch.dict("os.environ", {"LOCALAPPDATA": "C:/example"}):

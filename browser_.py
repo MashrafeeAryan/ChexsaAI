@@ -82,6 +82,22 @@ def background_profile_path():
     return local_data / "Chexsa" / "background-chrome"
 
 
+def open_background_browser(*, profile=None, visible=False):
+    """Start a dedicated Chrome session. A visible session is only for setup."""
+    playwright = sync_playwright().start()
+    try:
+        context = playwright.chromium.launch_persistent_context(
+            user_data_dir=str(profile if profile is not None else background_profile_path()),
+            channel="chrome",
+            headless=not visible,
+            args=["--no-first-run", "--no-default-browser-check"],
+        )
+        return playwright, context.new_page()
+    except BaseException:
+        playwright.stop()
+        raise
+
+
 def list_tabs(current):
     """Return a bounded list of open web tabs and keep their objects separate."""
     targets, descriptions = {}, []
