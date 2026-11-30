@@ -241,6 +241,16 @@ def format_source(reading):
 def run_background(message, state):
     """Handle an explicit check or sign-in command. Example: /check https://example.test/work."""
     parts = message.strip().split(maxsplit=1)
+    if len(parts) == 2 and parts[0].casefold() == "/watch":
+        name, separator, url = parts[1].partition("|")
+        if not separator:
+            raise ValueError("Use /watch NAME | URL.")
+        watch = save_watch(name, url.strip(), state)
+        return f"Saved {watch['name']}. Use /check {watch['name']} when ready."
+    if message.strip().casefold() == "/watches":
+        return "\n".join(watch["name"] for watch in list_watches(state)) or "No saved sources."
+    if len(parts) == 2 and parts[0].casefold() == "/forget-watch":
+        return "Source removed." if forget_watch(parts[1], state) else "No source has that name."
     if len(parts) == 2 and parts[0].casefold() == "/check":
         with measure_task(state):
             reading = check_source(parts[1], state)
