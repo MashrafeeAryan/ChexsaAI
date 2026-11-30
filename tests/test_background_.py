@@ -445,6 +445,13 @@ def test_partial_reads_do_not_replace_work_evidence():
         assert background_.get_watch("Course", state)["changes"]["updated"] == [revised]
 
 
+def test_change_report_includes_updated_status_and_source_links():
+    item = {"label": "Essay", "url": "https://example.test/essay", "due": "Due Friday", "status": "submitted"}
+    report = background_.format_changes({"changes": {"added": [], "updated": [item]}})
+    assert "Updated items" in report and "Essay | Due Friday | submitted" in report
+    assert item["url"] in report
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -474,6 +481,7 @@ def load_tests(loader, tests, pattern):
         test_a_failed_read_keeps_the_last_good_report,
         test_agenda_changes_track_visible_updates_without_inferring_removals,
         test_partial_reads_do_not_replace_work_evidence,
+        test_change_report_includes_updated_status_and_source_links,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

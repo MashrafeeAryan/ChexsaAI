@@ -184,6 +184,23 @@ def agenda_changes(previous, current):
     return added, updated
 
 
+def format_changes(watch):
+    """Show new and changed work from the latest comparable checks."""
+    changes = watch.get("changes")
+    if changes is None:
+        return "Two full checks with visible work are needed to show changes."
+    lines = []
+    for title, key in (("New items", "added"), ("Updated items", "updated")):
+        if changes[key]:
+            lines.append(title)
+            for item in changes[key][:12]:
+                extra = " | ".join(value for value in (item["due"], item["status"]) if value)
+                lines.extend([f"- {item['label']}" + (f" | {extra}" if extra else ""), f"  {item['url']}"])
+            if len(changes[key]) > 12:
+                lines.append(f"  {len(changes[key]) - 12} more.")
+    return "\n".join(lines) or "No new or updated work was visible."
+
+
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
     if not isinstance(url, str) or not url or len(url) > 2048:
@@ -503,6 +520,8 @@ def run_background(message, state):
             raise ValueError("Use /details NAME | /folder/ or /details NAME | off.")
         watch = save_details(name, prefix.strip(), state)
         return f"Detail reading {'enabled' if watch['details'] else 'disabled'} for {watch['name']}."
+    if len(parts) == 2 and parts[0].casefold() == "/changes":
+        return format_changes(get_watch(parts[1], state))
     if len(parts) == 2 and parts[0].casefold() == "/last":
         watch = get_watch(parts[1], state)
         if "report" not in watch:
