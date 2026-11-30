@@ -47,6 +47,17 @@ class BrowserActionInputTests(unittest.TestCase):
                 browser_.open_background_browser()
         runtime.stop.assert_called_once_with()
 
+    def test_background_tab_failure_closes_the_profile(self):
+        """If launch succeeded, close the context to release the profile."""
+        with patch.object(browser_, "sync_playwright") as start:
+            runtime = start.return_value.start.return_value
+            context = runtime.chromium.launch_persistent_context.return_value
+            context.new_page.side_effect = RuntimeError("tab error")
+            with self.assertRaisesRegex(RuntimeError, "tab error"):
+                browser_.open_background_browser()
+        context.close.assert_called_once_with()
+        runtime.stop.assert_called_once_with()
+
     def test_background_profile_uses_a_separate_folder(self):
         """Background tasks cannot accidentally reuse the regular Chrome profile."""
         with patch.dict("os.environ", {"LOCALAPPDATA": "C:/example"}):

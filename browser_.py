@@ -85,6 +85,7 @@ def background_profile_path():
 def open_background_browser(*, profile=None, visible=False):
     """Start a dedicated Chrome session. A visible session is only for setup."""
     playwright = sync_playwright().start()
+    context = None
     try:
         context = playwright.chromium.launch_persistent_context(
             user_data_dir=str(profile if profile is not None else background_profile_path()),
@@ -99,7 +100,11 @@ def open_background_browser(*, profile=None, visible=False):
                 old.close()
         return playwright, page
     except BaseException:
-        playwright.stop()
+        try:
+            if context is not None:
+                context.close()
+        finally:
+            playwright.stop()
         raise
 
 
