@@ -163,6 +163,19 @@ def save_report(watch, state, report, checked_at):
         return
 
 
+def agenda_changes(previous, current):
+    """Compare item evidence without guessing that unseen work was completed."""
+    before = {(item["url"], item["label"]): item for item in previous}
+    added, updated = [], []
+    for item in current:
+        key = (item["url"], item["label"])
+        if key not in before:
+            added.append(item)
+        elif item != before[key]:
+            updated.append(item)
+    return added, updated
+
+
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
     if not isinstance(url, str) or not url or len(url) > 2048:

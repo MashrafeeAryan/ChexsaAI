@@ -424,6 +424,14 @@ def test_a_failed_read_keeps_the_last_good_report():
         assert b"Private report text" not in path.read_bytes()
 
 
+def test_agenda_changes_track_visible_updates_without_inferring_removals():
+    a = {"label": "A", "url": "https://example.test/a", "status": "missing"}
+    b = {"label": "B", "url": "https://example.test/b", "status": None}
+    c = {"label": "C", "url": "https://example.test/c", "status": None}
+    updated = {**a, "status": "submitted"}
+    assert background_.agenda_changes([a, b], [updated, c]) == ([c], [updated])
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -451,6 +459,7 @@ def load_tests(loader, tests, pattern):
         test_last_report_rejects_older_runs_and_recreated_sources,
         test_last_report_can_be_read_without_opening_chrome,
         test_a_failed_read_keeps_the_last_good_report,
+        test_agenda_changes_track_visible_updates_without_inferring_removals,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
