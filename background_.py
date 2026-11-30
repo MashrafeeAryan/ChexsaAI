@@ -6,6 +6,7 @@ from playwright.sync_api import Error
 
 from browser_ import background_tab
 from app_runtime_ import check_cancelled
+from task_metrics_ import measure_task, record_outcome
 
 
 def source_origin(url):
@@ -158,7 +159,11 @@ def run_background(message, state):
     """Handle an explicit check or sign-in command. Example: /check https://example.test/work."""
     parts = message.strip().split(maxsplit=1)
     if len(parts) == 2 and parts[0].casefold() == "/check":
-        return format_source(check_source(parts[1], state))
+        with measure_task(state):
+            reading = check_source(parts[1], state)
+            report = format_source(reading)
+            record_outcome("verified")
+            return report
     if len(parts) == 2 and parts[0].casefold() == "/signin":
         if not state.get("_interactive_signin"):
             return "Run chexsa background in a terminal and use /signin there."

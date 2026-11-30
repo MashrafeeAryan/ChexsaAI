@@ -123,6 +123,8 @@ def test_background_command_passes_the_exact_page_to_the_reader():
     ):
         assert background_.run_background(f"/check {url}", state) == "Report"
     check.assert_called_once_with(url, state)
+    assert state["last_metrics"]["model_calls"] == 0
+    assert state["last_metrics"]["outcome"] == "verified"
 
 
 def test_terminal_background_commands_do_not_use_the_foreground_agent():
