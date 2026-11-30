@@ -185,10 +185,17 @@ def read_source(page, origin):
             const label = anchor.innerText.trim();
             if (!label) continue;
             const row = anchor.closest('li, tr, article, [role=row], [role=listitem]');
+            const area = row && root.contains(row) ? row : null;
+            const times = area ? [...area.querySelectorAll('time[datetime]')] : [];
             links.push({
                 label: label.slice(0, 250),
                 url: anchor.href,
-                nearby: row && root.contains(row) ? row.innerText.slice(0, 900) : '',
+                nearby: area ? area.innerText.slice(0, 900) : '',
+                times: times.filter(time => time.getClientRects().length).slice(0, 4).map(time => ({
+                    value: time.dateTime.slice(0, 60),
+                    label: time.innerText.slice(0, 200),
+                    context: time.parentElement.innerText.trim().slice(0, 250),
+                })),
             });
             if (links.length === 100) break;
         }
