@@ -47,8 +47,19 @@ PAGES = {
 
 def fixture_site(environ, respond):
     """Serve fake pages and nothing from the internet."""
-    page = PAGES.get(environ["PATH_INFO"])
-    respond("200 OK" if page else "404 Not Found", [("Content-Type", "text/html; charset=utf-8")])
+    path = environ["PATH_INFO"]
+    page = PAGES.get(path)
+    headers = [("Content-Type", "text/html; charset=utf-8")]
+    if path == "/sign-in-fixture":
+        headers.append(("Set-Cookie", "fixture-session=yes; Max-Age=3600; Path=/; HttpOnly"))
+        page = "<main>Fake session ready</main>"
+    if path == "/private-fixture":
+        page = (
+            "<main>Private fixture report</main>"
+            if "fixture-session=yes" in environ.get("HTTP_COOKIE", "")
+            else "<main><input type='password' aria-label='Password'></main>"
+        )
+    respond("200 OK" if page else "404 Not Found", headers)
     return [(page or "Page not found").encode()]
 
 
@@ -75,6 +86,22 @@ def check_projects(url, state):
     assert state["last_metrics"]["model_calls"] == 0
 
 
+def check_profile(url, state):
+    """A saved fake cookie survives closing Chrome and stays in its own profile."""
+    private = f"{url}/private-fixture"
+    try:
+        background_.run_background(f"/check {private}", state)
+    except RuntimeError as error:
+        assert "sign in" in str(error)
+    else:
+        raise AssertionError("The signed-out fixture was accepted.")
+
+    with background_.background_tab(profile=state["_profile"]) as page:
+        page.goto(f"{url}/sign-in-fixture")
+    report = background_.run_background(f"/check {private}", state)
+    assert "Private fixture report" in report, report
+
+
 def main():
     """Run with a fresh temporary Chrome profile and local watch database."""
     with TemporaryDirectory() as directory, make_server("127.0.0.1", 0, fixture_site) as server:
@@ -86,6 +113,7 @@ def main():
             url = f"http://127.0.0.1:{server.server_port}"
             check_course(url, state)
             check_projects(url, state)
+            check_profile(url, state)
         finally:
             server.shutdown()
             thread.join(timeout=5)
