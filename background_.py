@@ -9,7 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from unicodedata import normalize
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 from playwright.sync_api import Error
 
@@ -92,6 +92,36 @@ def forget_watch(name, state):
     """Remove a saved source when asked."""
     with closing(watch_database(state)) as database, database:
         return database.execute("DELETE FROM watches WHERE id = ?", (watch_key(name),)).rowcount == 1
+
+
+def detail_prefix(prefix):
+    """Require an explicit folder path, such as /courses/440/assignments/."""
+    segments = prefix.split("/")
+    if (
+        not prefix.startswith("/") or not prefix.endswith("/") or len(prefix) > 300
+        or any(not part or part in {".", ".."} for part in segments[1:-1])
+        or not all(re.fullmatch(r"[a-zA-Z0-9_.~-]+", part) for part in segments[1:-1])
+        or len(segments) < 3 or not segments[1]
+    ):
+        raise ValueError("Give a site folder path, such as /courses/440/assignments/.")
+    return prefix
+
+
+def detail_link(url, origin, prefix):
+    """Keep follow-up checks inside the approved site and folder."""
+    url = approved_link(url, origin)
+    if url is None:
+        return None
+    path = urlsplit(url).path
+    decoded = unquote(path)
+    if (
+        not path.startswith(prefix) or not path[len(prefix):]
+        or any(segment in {".", ".."} for segment in decoded.split("/"))
+        or decoded.count("/") != path.count("/")
+        or "%" in decoded or chr(92) in decoded
+    ):
+        return None
+    return url
 
 
 def source_origin(url):

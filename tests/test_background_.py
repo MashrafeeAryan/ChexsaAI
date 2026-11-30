@@ -289,6 +289,19 @@ def test_check_selects_the_agenda_when_the_page_has_work_items():
     assert "Overdue or missing" in report and root + "/report" in report
 
 
+def test_detail_links_stay_inside_the_approved_folder():
+    origin = ("https", "example.test", 443)
+    prefix = background_.detail_prefix("/classes/440/work/")
+    item = "https://example.test/classes/440/work/essay"
+    assert background_.detail_link(item + "#result", origin, prefix) == item
+    for value in ("https://else.test/classes/440/work/essay", item + "/%2e%2e/else",
+                  item + "%2fanother", item + "%252e", "https://example.test/classes/440/workbench/item"):
+        assert background_.detail_link(value, origin, prefix) is None
+    for value in ("/", "//", "/a/../", "https://example.test/", "/a%2fb/"):
+        with unittest.TestCase().assertRaises(ValueError):
+            background_.detail_prefix(value)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -305,6 +318,7 @@ def load_tests(loader, tests, pattern):
         test_agenda_only_calls_a_past_date_overdue_with_incomplete_status,
         test_agenda_reports_missing_status_and_links,
         test_check_selects_the_agenda_when_the_page_has_work_items,
+        test_detail_links_stay_inside_the_approved_folder,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
