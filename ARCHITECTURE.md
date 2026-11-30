@@ -92,11 +92,11 @@ instead of sending Save again.
 
 ## Background browser
 
-Use the Background browser mode or run \`python cli_.py background\`.
-Start with \`/check https://example.test/tasks\`. Chexsa reads the page
+Use the Background browser mode or run `python cli_.py background`.
+Start with `/check https://example.test/tasks`. Chexsa reads the page
 in a separate Chrome profile and shows the visible text and source links.
 
-For a site that requires a login, run \`/signin https://example.test/\`
+For a site that requires a login, run `/signin https://example.test/`
 from the background terminal mode. Sign in yourself in the Chrome
 window and press Enter in the terminal to close that window. Checks
 use the same dedicated profile without displaying its window.
