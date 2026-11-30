@@ -321,6 +321,11 @@ def test_details_command_requires_a_saved_source():
         assert background_.run_background("/details Course | /work/", state) == "Detail reading enabled for Course."
 
 
+def test_instructions_excerpts_come_from_labeled_page_text():
+    assert background_.instruction_excerpt("Report\nWhat to submit: A PDF\nInclude a chart") == "A PDF Include a chart"
+    assert background_.instruction_excerpt("Samples for what to submit") == ""
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -340,6 +345,7 @@ def load_tests(loader, tests, pattern):
         test_detail_links_stay_inside_the_approved_folder,
         test_detail_permission_can_be_set_and_cleared,
         test_details_command_requires_a_saved_source,
+        test_instructions_excerpts_come_from_labeled_page_text,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

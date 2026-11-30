@@ -272,6 +272,17 @@ def read_source(page, origin):
     return {**reading, "url": address, "links": links}
 
 
+def instruction_excerpt(text):
+    """Keep a short excerpt beneath an explicit instructions or submission heading."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for index, line in enumerate(lines):
+        label, _, rest = line.partition(":")
+        normalized = label.strip().casefold()
+        if normalized in {"instructions", "submission instructions", "what to submit", "submission type"}:
+            return " ".join([rest.strip(), *lines[index + 1:index + 4]]).strip()[:600]
+    return ""
+
+
 def check_source(url, state):
     """Read one source in its own headless browser and close it when done."""
     origin = source_origin(url)
