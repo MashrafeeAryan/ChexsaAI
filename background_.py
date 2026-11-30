@@ -482,6 +482,12 @@ def run_background(message, state):
             raise ValueError("Use /details NAME | /folder/ or /details NAME | off.")
         watch = save_details(name, prefix.strip(), state)
         return f"Detail reading {'enabled' if watch['details'] else 'disabled'} for {watch['name']}."
+    if len(parts) == 2 and parts[0].casefold() == "/last":
+        watch = get_watch(parts[1], state)
+        if "report" not in watch:
+            return "This source does not have a saved report yet."
+        checked = datetime.fromtimestamp(watch["report_at"]).strftime("%Y-%m-%d %H:%M local time")
+        return f"Saved report from {checked}\n\n{watch['report']}"
     if message.strip().casefold() == "/watches":
         return "\n".join(watch["name"] for watch in list_watches(state)) or "No saved sources."
     if len(parts) == 2 and parts[0].casefold() == "/forget-watch":

@@ -398,6 +398,17 @@ def test_last_report_rejects_older_runs_and_recreated_sources():
         assert "report" not in background_.get_watch("Course", state)
 
 
+def test_last_report_can_be_read_without_opening_chrome():
+    with TemporaryDirectory() as folder, patch.object(background_, "background_tab") as tab:
+        state = {"_background_db": Path(folder) / "watches.sqlite3"}
+        watch = background_.save_watch("Course", "https://example.test/", state)
+        assert "does not have" in background_.run_background("/last Course", state)
+        background_.save_report(watch, state, "Report text", 1800000000)
+        report = background_.run_background("/last Course", state)
+        assert report.startswith("Saved report from") and report.endswith("\n\nReport text")
+        tab.assert_not_called()
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -423,6 +434,7 @@ def load_tests(loader, tests, pattern):
         test_report_shows_instruction_excerpts_and_unavailable_details,
         test_a_recreated_watch_does_not_share_the_old_registration,
         test_last_report_rejects_older_runs_and_recreated_sources,
+        test_last_report_can_be_read_without_opening_chrome,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
