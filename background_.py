@@ -85,3 +85,44 @@ def install_read_rules(page, origin):
         route.continue_()
 
     page.context.route("**/*", intercept)
+
+
+def read_source(page, origin):
+    """Read a bounded piece of the current page and keep its visible same-site links."""
+    address = approved_link(page.url, origin)
+    if address is None:
+        raise RuntimeError("The open page is outside the approved site.")
+    reading = page.evaluate("""() => {
+        const root = document.querySelector('main, [role=main]') || document.body;
+        const links = [];
+        for (const anchor of root.querySelectorAll('a[href]')) {
+            if (!anchor.getClientRects().length) continue;
+            const label = anchor.innerText.trim();
+            if (!label) continue;
+            const row = anchor.closest('li, tr, article, [role=row], [role=listitem]');
+            links.push({
+                label: label.slice(0, 250),
+                url: anchor.href,
+                nearby: row && root.contains(row) ? row.innerText.slice(0, 900) : '',
+            });
+            if (links.length === 100) break;
+        }
+        const content = root.innerText.trim();
+        return {
+            title: document.title.slice(0, 200),
+            text: content.slice(0, 14000),
+            truncated: content.length > 14000 || links.length === 100,
+            links,
+        };
+    }""")
+    # The site may navigate while its visible text is being read.
+    if approved_link(page.url, origin) != address:
+        raise RuntimeError("The page changed while being read. Run the check again.")
+    links, seen = [], set()
+    for link in reading["links"]:
+        url = approved_link(link["url"], origin)
+        if url is None or (url, link["label"]) in seen:
+            continue
+        seen.add((url, link["label"]))
+        links.append({**link, "url": url})
+    return {**reading, "url": address, "links": links}

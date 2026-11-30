@@ -82,6 +82,18 @@ def test_read_rules_allow_same_site_pages_but_block_writes():
         assert route.abort.called is not allowed
 
 
+def test_source_read_filters_duplicate_and_foreign_links():
+    """Only same-site visible labels with their destinations survive."""
+    page = Mock(url="https://example.test/work")
+    item = {"label": "Report", "nearby": "Due Monday", "url": "https://example.test/item"}
+    page.evaluate.return_value = {
+        "title": "Course", "text": "Work", "truncated": False,
+        "links": [item, {**item, "url": item["url"] + "#end"}, {**item, "url": "https://else.test/"}],
+    }
+    result = background_.read_source(page, background_.source_origin(page.url))
+    assert result["links"] == [item] and result["text"] == "Work"
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_source_origin_uses_the_real_host_and_port,
@@ -90,4 +102,5 @@ def load_tests(loader, tests, pattern):
         test_open_source_refuses_a_sign_in_form_on_the_same_site,
         test_link_filter_keeps_same_origin_and_drops_fragments,
         test_read_rules_allow_same_site_pages_but_block_writes,
+        test_source_read_filters_duplicate_and_foreign_links,
     ))
