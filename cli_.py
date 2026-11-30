@@ -19,6 +19,14 @@ def main(mode=None):
     if mode not in ("desktop", "browser", "gmail", "auto", "background"):
         print("Choose desktop, browser, gmail, auto, or background mode.")
         return
+    if mode == "background" and sys.argv[1:] == ["background", "/run-due"]:
+        # A Windows scheduled task needs a one-shot command without an input prompt.
+        try:
+            print(run_background("/run-due", {}))
+        except (RuntimeError, ValueError) as error:
+            print(f"Chexsa > {error}", file=sys.stderr)
+            return 1
+        return 0
     print(f"ChexsaAI — {mode} mode")
     print("Type 'exit' or 'quit' to close.\n")
 
@@ -76,4 +84,4 @@ def main(mode=None):
 
 # Start the chat only when you run this file directly.
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

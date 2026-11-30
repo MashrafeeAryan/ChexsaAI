@@ -509,6 +509,21 @@ def test_run_due_executes_the_claimed_source_without_opening_other_sites():
         assert check.call_count == 1 and check.call_args.args[0] == url
 
 
+def test_terminal_can_run_one_scheduled_check_and_exit():
+    import sys
+    import cli_
+
+    with (
+        patch.object(sys, "argv", ["cli_.py", "background", "/run-due"]),
+        patch("builtins.input") as prompt,
+        patch("builtins.print"),
+        patch.object(cli_, "run_background", return_value="Done") as run,
+    ):
+        assert cli_.main() == 0
+    run.assert_called_once_with("/run-due", {})
+    prompt.assert_not_called()
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -544,6 +559,7 @@ def load_tests(loader, tests, pattern):
         test_weekly_commands_register_list_and_cancel_the_schedule,
         test_due_check_can_only_be_claimed_once,
         test_run_due_executes_the_claimed_source_without_opening_other_sites,
+        test_terminal_can_run_one_scheduled_check_and_exit,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
