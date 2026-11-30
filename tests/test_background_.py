@@ -312,6 +312,15 @@ def test_detail_permission_can_be_set_and_cleared():
         assert background_.get_watch("Course", state)["details"] == ""
 
 
+def test_details_command_requires_a_saved_source():
+    with TemporaryDirectory() as folder:
+        state = {"_background_db": Path(folder) / "watches.sqlite3"}
+        with unittest.TestCase().assertRaisesRegex(ValueError, "No source"):
+            background_.run_background("/details Unknown | /work/", state)
+        background_.run_background("/watch Course | https://example.test/work", state)
+        assert background_.run_background("/details Course | /work/", state) == "Detail reading enabled for Course."
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -330,6 +339,7 @@ def load_tests(loader, tests, pattern):
         test_check_selects_the_agenda_when_the_page_has_work_items,
         test_detail_links_stay_inside_the_approved_folder,
         test_detail_permission_can_be_set_and_cleared,
+        test_details_command_requires_a_saved_source,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

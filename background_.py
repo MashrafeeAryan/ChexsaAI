@@ -409,6 +409,12 @@ def run_background(message, state):
             raise ValueError("Use /watch NAME | URL.")
         watch = save_watch(name, url.strip(), state)
         return f"Saved {watch['name']}. Use /check {watch['name']} when ready."
+    if len(parts) == 2 and parts[0].casefold() == "/details":
+        name, separator, prefix = parts[1].partition("|")
+        if not separator:
+            raise ValueError("Use /details NAME | /folder/ or /details NAME | off.")
+        watch = save_details(name, prefix.strip(), state)
+        return f"Detail reading {'enabled' if watch['details'] else 'disabled'} for {watch['name']}."
     if message.strip().casefold() == "/watches":
         return "\n".join(watch["name"] for watch in list_watches(state)) or "No saved sources."
     if len(parts) == 2 and parts[0].casefold() == "/forget-watch":
