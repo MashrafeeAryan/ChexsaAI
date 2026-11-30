@@ -92,14 +92,43 @@ instead of sending Save again.
 
 ## Background browser
 
-Use the Background browser mode or run `python cli_.py background`.
-Start with `/check https://example.test/tasks`. Chexsa reads the page
-in a separate Chrome profile and shows the visible text and source links.
+A check uses its own Chrome profile. The browser and Windows desktop modes
+can keep using their existing windows. The background mode reads and reports
+the visible page. It uses no model calls.
 
-For a site that requires a login, run `/signin https://example.test/`
-from the background terminal mode. Sign in yourself in the Chrome
-window and press Enter in the terminal to close that window. Checks
-use the same dedicated profile without displaying its window.
+Open Background browser in the desktop app or run `python cli_.py background`.
+
+1. Save an allowed page with `/watch Example Course | https://example.test/courses/440/assignments`.
+2. If the page needs a login, run `/signin Example Course` in the terminal.
+   Sign in yourself in the Chrome window, then press Enter in the terminal
+   to close that window and save the session.
+3. Enter `Check Example Course`. The report includes visible work, deadlines,
+   status, and item links. It also tells you when the page left status unclear.
+4. To add short instruction excerpts, allow a specific folder with
+   `/details Example Course | /courses/440/assignments/`. A check reads up to
+   four task pages in that folder. Use `/details Example Course | off` to turn it off.
+
+Use `/last Example Course` for the most recent saved report and
+`/changes Example Course` after two comparable checks. Windows protects saved
+sources and reports for your local account. `/watches` lists saved names and
+`/forget-watch Example Course` removes a source, its report, and its schedule.
+
+### Weekly checks
+
+Use `/weekly Example Course | Mon 09:00` to record a local weekly check.
+`/schedule` shows what's due and `/unschedule Example Course` stops it.
+`/run-due` runs the oldest due source once. To run it unattended, configure
+Windows Task Scheduler under the same Windows user to invoke
+`python cli_.py background /run-due` from the repository. Set it to check
+periodically and run one copy at a time. The app does not install this Windows
+schedule. A missed or failed check can be run manually with `Check Example Course`.
+
+### Background Chrome check
+
+Run `python tests/browser_background_integration_.py` to verify deadline reports,
+saved sessions, and scheduled work against local fake websites. A real site
+can still require a fresh sign-in or show information that the browser did
+not see.
 
 ## Browser fixture checks
 
