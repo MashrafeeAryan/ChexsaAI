@@ -409,6 +409,21 @@ def test_last_report_can_be_read_without_opening_chrome():
         tab.assert_not_called()
 
 
+def test_a_failed_read_keeps_the_last_good_report():
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "watches.sqlite3"
+        state = {"_background_db": path}
+        background_.save_watch("Course", "https://example.test/", state)
+        reading = {"title": "Course", "url": "https://example.test/", "truncated": False,
+                   "links": [], "text": "Private report text"}
+        with patch.object(background_, "check_source", side_effect=[reading, RuntimeError("Signed out")]):
+            assert "Private report text" in background_.run_background("Check Course", state)
+            with unittest.TestCase().assertRaisesRegex(RuntimeError, "Signed out"):
+                background_.run_background("Check Course", state)
+        assert "Private report text" in background_.run_background("/last Course", state)
+        assert b"Private report text" not in path.read_bytes()
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -435,6 +450,7 @@ def load_tests(loader, tests, pattern):
         test_a_recreated_watch_does_not_share_the_old_registration,
         test_last_report_rejects_older_runs_and_recreated_sources,
         test_last_report_can_be_read_without_opening_chrome,
+        test_a_failed_read_keeps_the_last_good_report,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

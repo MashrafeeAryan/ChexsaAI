@@ -501,6 +501,9 @@ def run_background(message, state):
             reading = check_source(url, state, details=details) if details else check_source(url, state)
             items = agenda_items(reading)
             report = format_agenda(reading, items) if items else format_source(reading)
+            check_cancelled(state)
+            if watch is not None:
+                save_report(watch, state, report, datetime.now().timestamp())
             record_outcome("verified")
             return report
     if len(parts) == 2 and parts[0].casefold() == "/signin":
