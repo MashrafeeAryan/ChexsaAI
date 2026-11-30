@@ -4,6 +4,8 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Error
 
+from browser_ import background_tab
+
 
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
@@ -41,3 +43,16 @@ def open_source(page, url):
             raise RuntimeError("This page needs access. Sign in with Chexsa's background profile.")
         raise RuntimeError("The approved page did not load successfully.")
     return page.url
+
+
+def sign_in_background(url, *, wait=input, profile=None):
+    """Let the user sign in to the dedicated profile using a visible window."""
+    source_origin(url)
+    with background_tab(visible=True, profile=profile) as page:
+        # Normal sign-in can temporarily use another site, such as a school login.
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        except Error:
+            raise RuntimeError("Could not open the sign-in page.") from None
+        wait("Sign in in the Chrome window, then return here and press Enter: ")
+    return "Background profile closed. Run a check to verify access."

@@ -30,8 +30,22 @@ def test_open_source_refuses_an_external_sign_in_redirect():
     )
 
 
+def test_manual_sign_in_uses_the_background_profile_visibly():
+    """Setup leaves login entry to the user and releases the profile afterward."""
+    wait = Mock()
+    with patch.object(background_, "background_tab") as tab:
+        page = tab.return_value.__enter__.return_value
+        message = background_.sign_in_background("https://example.test/class", wait=wait)
+    tab.assert_called_once_with(visible=True, profile=None)
+    page.goto.assert_called_once()
+    wait.assert_called_once()
+    tab.return_value.__exit__.assert_called_once()
+    assert "verify access" in message
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
+        test_manual_sign_in_uses_the_background_profile_visibly,
     ))
