@@ -238,6 +238,14 @@ def format_source(reading):
     return "\n".join(lines)
 
 
+def resolve_source(target, state):
+    """Use a supplied URL or look up an explicitly saved name."""
+    if target.casefold().startswith(("https://", "http://")):
+        source_origin(target)
+        return target
+    return get_watch(target, state)["url"]
+
+
 def run_background(message, state):
     """Handle an explicit check or sign-in command. Example: /check https://example.test/work."""
     parts = message.strip().split(maxsplit=1)
@@ -251,14 +259,15 @@ def run_background(message, state):
         return "\n".join(watch["name"] for watch in list_watches(state)) or "No saved sources."
     if len(parts) == 2 and parts[0].casefold() == "/forget-watch":
         return "Source removed." if forget_watch(parts[1], state) else "No source has that name."
-    if len(parts) == 2 and parts[0].casefold() == "/check":
+    if len(parts) == 2 and parts[0].casefold() in ("/check", "check"):
+        url = resolve_source(parts[1], state)
         with measure_task(state):
-            reading = check_source(parts[1], state)
+            reading = check_source(url, state)
             report = format_source(reading)
             record_outcome("verified")
             return report
     if len(parts) == 2 and parts[0].casefold() == "/signin":
         if not state.get("_interactive_signin"):
             return "Run chexsa background in a terminal and use /signin there."
-        return sign_in_background(parts[1], profile=state.get("_profile"))
+        return sign_in_background(resolve_source(parts[1], state), profile=state.get("_profile"))
     return "Use /check followed by a full page URL, or /signin followed by the site URL."

@@ -207,6 +207,22 @@ def test_watch_commands_manage_sources_without_opening_a_browser():
         tab.assert_not_called()
 
 
+def test_check_and_sign_in_accept_a_saved_name():
+    with TemporaryDirectory() as folder:
+        state = {"_background_db": Path(folder) / "watches.sqlite3", "_interactive_signin": True}
+        url = "https://example.test/class"
+        background_.save_watch("PSE 440", url, state)
+        with (
+            patch.object(background_, "check_source") as check,
+            patch.object(background_, "format_source", return_value="Report"),
+            patch.object(background_, "sign_in_background") as login,
+        ):
+            assert background_.run_background("Check PSE 440", state) == "Report"
+            background_.run_background("/signin pse 440", state)
+        check.assert_called_once_with(url, state)
+        login.assert_called_once_with(url, profile=None)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -215,6 +231,7 @@ def load_tests(loader, tests, pattern):
         test_watch_lookup_and_listing_use_saved_display_names,
         test_forgetting_one_watch_leaves_other_sources,
         test_watch_commands_manage_sources_without_opening_a_browser,
+        test_check_and_sign_in_accept_a_saved_name,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
