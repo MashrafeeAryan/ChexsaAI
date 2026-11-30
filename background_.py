@@ -152,3 +152,15 @@ def format_source(reading):
     if reading["truncated"] or len(reading["text"]) > 4000 or len(reading["links"]) > 15:
         lines.extend(["", "The report shows only part of this page."])
     return "\\n".join(lines)
+
+
+def run_background(message, state):
+    """Handle an explicit check or sign-in command. Example: /check https://example.test/work."""
+    parts = message.strip().split(maxsplit=1)
+    if len(parts) == 2 and parts[0].casefold() == "/check":
+        return format_source(check_source(parts[1], state))
+    if len(parts) == 2 and parts[0].casefold() == "/signin":
+        if not state.get("_interactive_signin"):
+            return "Run chexsa background in a terminal and use /signin there."
+        return sign_in_background(parts[1], profile=state.get("_profile"))
+    return "Use /check followed by a full page URL, or /signin followed by the site URL."

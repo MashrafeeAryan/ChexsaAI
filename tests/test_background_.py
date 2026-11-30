@@ -113,6 +113,18 @@ def test_plain_report_includes_its_source_and_discloses_limits():
     assert "A" * 4001 not in report
 
 
+def test_background_command_passes_the_exact_page_to_the_reader():
+    """A user-supplied URL goes straight to a checked read."""
+    url = "https://example.test/work"
+    state = {}
+    with (
+        patch.object(background_, "check_source", return_value={"example": True}) as check,
+        patch.object(background_, "format_source", return_value="Report"),
+    ):
+        assert background_.run_background(f"/check {url}", state) == "Report"
+    check.assert_called_once_with(url, state)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_source_origin_uses_the_real_host_and_port,
@@ -124,4 +136,5 @@ def load_tests(loader, tests, pattern):
         test_source_read_filters_duplicate_and_foreign_links,
         test_a_cancelled_check_never_opens_chrome,
         test_plain_report_includes_its_source_and_discloses_limits,
+        test_background_command_passes_the_exact_page_to_the_reader,
     ))
