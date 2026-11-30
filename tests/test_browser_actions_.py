@@ -58,6 +58,19 @@ class BrowserActionInputTests(unittest.TestCase):
         context.close.assert_called_once_with()
         runtime.stop.assert_called_once_with()
 
+    def test_background_tab_releases_profile_even_on_task_error(self):
+        """An interrupted operation releases the profile for the next run."""
+        from unittest.mock import Mock
+
+        runtime, page = Mock(), Mock()
+        with patch.object(browser_, "open_background_browser", return_value=(runtime, page)):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                with browser_.background_tab() as tab:
+                    self.assertIs(tab, page)
+                    raise RuntimeError("interrupted")
+        page.context.close.assert_called_once_with()
+        runtime.stop.assert_called_once_with()
+
     def test_background_profile_uses_a_separate_folder(self):
         """Background tasks cannot accidentally reuse the regular Chrome profile."""
         with patch.dict("os.environ", {"LOCALAPPDATA": "C:/example"}):

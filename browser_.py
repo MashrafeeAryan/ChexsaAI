@@ -1,6 +1,7 @@
 """Open Chrome and read the current page."""
 
 from task_metrics_ import time_step
+from contextlib import contextmanager
 
 import json
 import os
@@ -106,6 +107,19 @@ def open_background_browser(*, profile=None, visible=False):
         finally:
             playwright.stop()
         raise
+
+
+@contextmanager
+def background_tab(*, profile=None, visible=False):
+    """Use a task tab and release its Chrome profile when the work ends."""
+    runtime, page = open_background_browser(profile=profile, visible=visible)
+    try:
+        yield page
+    finally:
+        try:
+            page.context.close()
+        finally:
+            runtime.stop()
 
 
 def list_tabs(current):
