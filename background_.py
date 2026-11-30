@@ -1,6 +1,6 @@
 """Read approved websites in Chexsa's own browser profile."""
 
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from playwright.sync_api import Error
 
@@ -58,3 +58,14 @@ def sign_in_background(url, *, wait=input, profile=None):
             raise RuntimeError("Could not open the sign-in page.") from None
         wait("Sign in in the Chrome window, then return here and press Enter: ")
     return "Background profile closed. Run a check to verify access."
+
+
+def approved_link(url, origin):
+    """Keep only links on the approved site and drop in-page fragments."""
+    try:
+        if source_origin(url) != origin:
+            return None
+    except ValueError:
+        return None
+    address = urlsplit(url)
+    return urlunsplit(address._replace(fragment=""))

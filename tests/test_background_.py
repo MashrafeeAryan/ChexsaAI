@@ -52,10 +52,19 @@ def test_open_source_refuses_a_sign_in_form_on_the_same_site():
         background_.open_source(page, page.url)
 
 
+def test_link_filter_keeps_same_origin_and_drops_fragments():
+    """Only links back to the approved site can reach the report."""
+    origin = background_.source_origin("https://example.test/work")
+    assert background_.approved_link("https://example.test/item#info", origin) == "https://example.test/item"
+    for url in ("https://else.example.test/item", "http://example.test/item", "javascript:alert(1)"):
+        assert background_.approved_link(url, origin) is None
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
         test_open_source_refuses_a_sign_in_form_on_the_same_site,
+        test_link_filter_keeps_same_origin_and_drops_fragments,
     ))
