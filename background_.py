@@ -451,14 +451,17 @@ def check_source(url, state, *, details=""):
     """Read one source in its own headless browser and close it when done."""
     origin = source_origin(url)
     check_cancelled(state)
-    with background_tab(profile=state.get("_profile")) as page:
-        install_read_rules(page, origin)
-        open_source(page, url)
-        check_cancelled(state)
-        reading = read_source(page, origin)
-        check_cancelled(state)
-        if details:
-            reading["details"] = read_details(page, origin, details, agenda_items(reading), state)
+    try:
+        with background_tab(profile=state.get("_profile")) as page:
+            install_read_rules(page, origin)
+            open_source(page, url)
+            check_cancelled(state)
+            reading = read_source(page, origin)
+            check_cancelled(state)
+            if details:
+                reading["details"] = read_details(page, origin, details, agenda_items(reading), state)
+    except Error:
+        raise RuntimeError("Could not read the page in the background browser. Close any background sign-in window and try again.") from None
     return reading
 
 

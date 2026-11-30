@@ -545,6 +545,13 @@ def test_instructions_stop_at_an_unrelated_heading():
     assert background_.instruction_excerpt(text) == "Upload a PDF Include a chart"
 
 
+def test_browser_failures_return_a_short_message():
+    with patch.object(background_, "background_tab", side_effect=background_.Error("private path")):
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "background browser") as error:
+            background_.check_source("https://example.test/tasks", {})
+    assert "private path" not in str(error.exception)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -584,6 +591,7 @@ def load_tests(loader, tests, pattern):
         test_browser_read_rules_close_websockets,
         test_task_table_cells_keep_dates_and_status_separate,
         test_instructions_stop_at_an_unrelated_heading,
+        test_browser_failures_return_a_short_message,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
