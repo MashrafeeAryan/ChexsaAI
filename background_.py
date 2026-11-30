@@ -1,5 +1,6 @@
 """Read approved websites in Chexsa's own browser profile."""
 
+from unicodedata import normalize
 from urllib.parse import urlsplit, urlunsplit
 
 from playwright.sync_api import Error
@@ -7,6 +8,14 @@ from playwright.sync_api import Error
 from browser_ import background_tab
 from app_runtime_ import check_cancelled
 from task_metrics_ import measure_task, record_outcome
+
+
+def watch_name(name):
+    """Turn '  PSE  440 ' into the saved display name 'PSE 440'."""
+    name = " ".join(normalize("NFKC", name).split())
+    if not name or len(name) > 80 or "|" in name or any(not char.isprintable() for char in name):
+        raise ValueError("Give a short source name, such as PSE 440.")
+    return name
 
 
 def source_origin(url):
