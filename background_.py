@@ -145,7 +145,7 @@ def save_details(name, prefix, state):
     return update_watch(name, state, lambda watch: watch.update(details=prefix))
 
 
-def save_report(watch, state, report, checked_at):
+def save_report(watch, state, report, checked_at, items=(), *, truncated=False):
     """Keep the last good report. Ignore a run whose source was changed meanwhile."""
     def save(current):
         if (
@@ -154,6 +154,14 @@ def save_report(watch, state, report, checked_at):
             or current.get("report_at", 0) > checked_at
         ):
             return
+        if not truncated and items:
+            prior = current.get("items")
+            if prior is not None:
+                added, updated = agenda_changes(prior, items)
+                current["changes"] = {"added": added, "updated": updated}
+            current["items"] = items
+        else:
+            current.pop("changes", None)
         current.update(report=report, report_at=checked_at)
 
     try:
@@ -516,7 +524,7 @@ def run_background(message, state):
             report = format_agenda(reading, items) if items else format_source(reading)
             check_cancelled(state)
             if watch is not None:
-                save_report(watch, state, report, datetime.now().timestamp())
+                save_report(watch, state, report, datetime.now().timestamp(), items, truncated=reading["truncated"])
             record_outcome("verified")
             return report
     if len(parts) == 2 and parts[0].casefold() == "/signin":

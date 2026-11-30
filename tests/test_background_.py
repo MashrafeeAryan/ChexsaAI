@@ -121,7 +121,7 @@ def test_background_command_passes_the_exact_page_to_the_reader():
     url = "https://example.test/work"
     state = {}
     with (
-        patch.object(background_, "check_source", return_value={"links": []}) as check,
+        patch.object(background_, "check_source", return_value={"links": [], "truncated": False}) as check,
         patch.object(background_, "format_source", return_value="Report"),
     ):
         assert background_.run_background(f"/check {url}", state) == "Report"
@@ -213,7 +213,7 @@ def test_check_and_sign_in_accept_a_saved_name():
         url = "https://example.test/class"
         background_.save_watch("PSE 440", url, state)
         with (
-            patch.object(background_, "check_source", return_value={"links": []}) as check,
+            patch.object(background_, "check_source", return_value={"links": [], "truncated": False}) as check,
             patch.object(background_, "format_source", return_value="Report"),
             patch.object(background_, "sign_in_background") as login,
         ):
@@ -353,7 +353,7 @@ def test_saved_scope_is_used_only_for_the_named_source():
         background_.save_watch("Course", url, state)
         background_.save_details("Course", "/work/", state)
         with (
-            patch.object(background_, "check_source", return_value={"links": []}) as check,
+            patch.object(background_, "check_source", return_value={"links": [], "truncated": False}) as check,
             patch.object(background_, "format_source", return_value="Report"),
         ):
             background_.run_background("Check Course", state)
@@ -432,6 +432,19 @@ def test_agenda_changes_track_visible_updates_without_inferring_removals():
     assert background_.agenda_changes([a, b], [updated, c]) == ([c], [updated])
 
 
+def test_partial_reads_do_not_replace_work_evidence():
+    with TemporaryDirectory() as folder:
+        state = {"_background_db": Path(folder) / "watches.sqlite3"}
+        watch = background_.save_watch("Course", "https://example.test/", state)
+        original = {"label": "Report", "url": "https://example.test/essay", "status": "missing"}
+        revised = {**original, "status": "submitted"}
+        background_.save_report(watch, state, "First", 10, [original])
+        background_.save_report(watch, state, "Partial", 20, [revised], truncated=True)
+        assert background_.get_watch("Course", state)["items"] == [original]
+        background_.save_report(watch, state, "Full", 30, [revised])
+        assert background_.get_watch("Course", state)["changes"]["updated"] == [revised]
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -460,6 +473,7 @@ def load_tests(loader, tests, pattern):
         test_last_report_can_be_read_without_opening_chrome,
         test_a_failed_read_keeps_the_last_good_report,
         test_agenda_changes_track_visible_updates_without_inferring_removals,
+        test_partial_reads_do_not_replace_work_evidence,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
