@@ -5,6 +5,7 @@ from urllib.parse import urlsplit, urlunsplit
 from playwright.sync_api import Error
 
 from browser_ import background_tab
+from app_runtime_ import check_cancelled
 
 
 def source_origin(url):
@@ -126,3 +127,16 @@ def read_source(page, origin):
         seen.add((url, link["label"]))
         links.append({**link, "url": url})
     return {**reading, "url": address, "links": links}
+
+
+def check_source(url, state):
+    """Read one source in its own headless browser and close it when done."""
+    origin = source_origin(url)
+    check_cancelled(state)
+    with background_tab(profile=state.get("_profile")) as page:
+        install_read_rules(page, origin)
+        open_source(page, url)
+        check_cancelled(state)
+        reading = read_source(page, origin)
+        check_cancelled(state)
+    return reading

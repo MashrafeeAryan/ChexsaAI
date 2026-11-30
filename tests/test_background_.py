@@ -94,6 +94,16 @@ def test_source_read_filters_duplicate_and_foreign_links():
     assert result["links"] == [item] and result["text"] == "Work"
 
 
+def test_a_cancelled_check_never_opens_chrome():
+    """Stop can prevent a pending task from opening any browser."""
+    cancel = Mock()
+    cancel.is_set.return_value = True
+    with patch.object(background_, "background_tab") as tab:
+        with unittest.TestCase().assertRaises(InterruptedError):
+            background_.check_source("https://example.test/tasks", {"_cancel": cancel})
+    tab.assert_not_called()
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_source_origin_uses_the_real_host_and_port,
@@ -103,4 +113,5 @@ def load_tests(loader, tests, pattern):
         test_link_filter_keeps_same_origin_and_drops_fragments,
         test_read_rules_allow_same_site_pages_but_block_writes,
         test_source_read_filters_duplicate_and_foreign_links,
+        test_a_cancelled_check_never_opens_chrome,
     ))
