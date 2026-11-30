@@ -1,6 +1,7 @@
 """Read approved websites in Chexsa's own browser profile."""
 
 import json
+import re
 import sqlite3
 from contextlib import closing
 from hashlib import sha256
@@ -231,6 +232,18 @@ def check_source(url, state):
         reading = read_source(page, origin)
         check_cancelled(state)
     return reading
+
+
+def item_status(text):
+    """Read an explicit status line, such as 'Status: Missing'."""
+    states = {"missing", "overdue", "not submitted", "submitted", "completed"}
+    for line in text.splitlines():
+        label = line.strip().casefold()
+        if label.startswith("status:"):
+            label = label.partition(":")[2].strip()
+        if label in states:
+            return label
+    return ""
 
 
 def format_source(reading):

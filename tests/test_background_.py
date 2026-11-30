@@ -223,6 +223,12 @@ def test_check_and_sign_in_accept_a_saved_name():
         login.assert_called_once_with(url, profile=None)
 
 
+def test_item_status_requires_an_explicit_status_line():
+    assert background_.item_status("Report\nStatus: Missing") == "missing"
+    assert background_.item_status("Write about missing data") == ""
+    assert background_.item_status("Submitted") == "submitted"
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -232,6 +238,7 @@ def load_tests(loader, tests, pattern):
         test_forgetting_one_watch_leaves_other_sources,
         test_watch_commands_manage_sources_without_opening_a_browser,
         test_check_and_sign_in_accept_a_saved_name,
+        test_item_status_requires_an_explicit_status_line,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
