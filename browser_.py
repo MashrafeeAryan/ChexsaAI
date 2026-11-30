@@ -92,7 +92,12 @@ def open_background_browser(*, profile=None, visible=False):
             headless=not visible,
             args=["--no-first-run", "--no-default-browser-check"],
         )
-        return playwright, context.new_page()
+        old_pages = list(context.pages)
+        page = context.new_page()
+        for old in old_pages:
+            if not old.is_closed():
+                old.close()
+        return playwright, page
     except BaseException:
         playwright.stop()
         raise

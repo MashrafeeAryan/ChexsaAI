@@ -24,6 +24,20 @@ class BrowserActionInputTests(unittest.TestCase):
         )
         self.assertIs(page, chromium.launch_persistent_context.return_value.new_page.return_value)
 
+    def test_background_browser_starts_on_a_fresh_tab(self):
+        """Previously restored tabs do not become the task's starting page."""
+        from unittest.mock import Mock
+
+        old = Mock()
+        old.is_closed.return_value = False
+        with patch.object(browser_, "sync_playwright") as start:
+            chromium = start.return_value.start.return_value.chromium
+            context = chromium.launch_persistent_context.return_value
+            context.pages = [old]
+            _, page = browser_.open_background_browser()
+        old.close.assert_called_once_with()
+        self.assertIs(page, context.new_page.return_value)
+
     def test_background_profile_uses_a_separate_folder(self):
         """Background tasks cannot accidentally reuse the regular Chrome profile."""
         with patch.dict("os.environ", {"LOCALAPPDATA": "C:/example"}):
