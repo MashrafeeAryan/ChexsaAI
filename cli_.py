@@ -6,6 +6,7 @@ import sys
 from agent_ import is_canvas_request, run_agent, run_auto_agent
 from desktop_agent_ import run_desktop_agent
 from browser_ import close_browser
+from background_ import run_background
 from plugins.gmail import run_gmail_agent
 
 
@@ -15,8 +16,8 @@ def main(mode=None):
     # Read the mode here so the installed chexsa command works like this file.
     if mode is None:
         mode = sys.argv[1] if len(sys.argv) > 1 else "desktop"
-    if mode not in ("desktop", "browser", "gmail", "auto"):
-        print("Choose desktop, browser, gmail, or auto mode.")
+    if mode not in ("desktop", "browser", "gmail", "auto", "background"):
+        print("Choose desktop, browser, gmail, auto, or background mode.")
         return
     print(f"ChexsaAI — {mode} mode")
     print("Type 'exit' or 'quit' to close.\n")
@@ -25,6 +26,7 @@ def main(mode=None):
     desktop = {}
     gmail = {}
     automatically = {}
+    background = {"_interactive_signin": True}
     if mode == "gmail":
         print("Use /connect to sign in, /disconnect to forget access, and /send after reviewing a draft.\n")
     try:
@@ -48,7 +50,9 @@ def main(mode=None):
                 continue
 
             try:
-                if mode == "gmail":
+                if mode == "background":
+                    response = run_background(message, background)
+                elif mode == "gmail":
                     response = run_gmail_agent(message, gmail)
                 elif mode == "auto":
                     response = run_auto_agent(message, automatically, browser, desktop)

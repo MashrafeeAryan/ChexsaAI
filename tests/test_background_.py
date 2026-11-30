@@ -125,6 +125,22 @@ def test_background_command_passes_the_exact_page_to_the_reader():
     check.assert_called_once_with(url, state)
 
 
+def test_terminal_background_commands_do_not_use_the_foreground_agent():
+    """The terminal sends background work to its own engine."""
+    import cli_
+
+    command = "/check https://example.test/work"
+    with (
+        patch("builtins.input", side_effect=[command, "exit"]),
+        patch("builtins.print"),
+        patch.object(cli_, "run_background", return_value="Done") as run,
+        patch.object(cli_, "run_agent") as foreground,
+    ):
+        cli_.main("background")
+    run.assert_called_once_with(command, {"_interactive_signin": True})
+    foreground.assert_not_called()
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_source_origin_uses_the_real_host_and_port,
@@ -137,4 +153,5 @@ def load_tests(loader, tests, pattern):
         test_a_cancelled_check_never_opens_chrome,
         test_plain_report_includes_its_source_and_discloses_limits,
         test_background_command_passes_the_exact_page_to_the_reader,
+        test_terminal_background_commands_do_not_use_the_foreground_agent,
     ))
