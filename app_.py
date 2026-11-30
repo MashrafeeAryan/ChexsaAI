@@ -31,6 +31,7 @@ MODE_LABELS = {
     "gmail": "✉︎ Gmail",
     "visual": "◉ Visual desktop",
     "auto": "Auto",
+    "background": "Background browser",
 }
 
 

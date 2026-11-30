@@ -356,6 +356,12 @@ class AppWindowTests(unittest.TestCase):
             pump_until(root, lambda: context.get("closed", False))
             context["worker"].join(timeout=3)
 
+    def test_background_appears_in_the_mode_picker(self):
+        """The desktop app can start an isolated browser task explicitly."""
+        from app_ import MODE_LABELS
+
+        self.assertEqual(MODE_LABELS["background"], "Background browser")
+
     def test_visual_desktop_is_an_explicit_mode(self):
         """Only a confirmed Visual desktop request reaches the visual engine."""
         calls = []
