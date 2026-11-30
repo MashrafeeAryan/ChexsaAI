@@ -20,7 +20,18 @@ def test_source_origin_uses_the_real_host_and_port():
             background_.source_origin(invalid)
 
 
+def test_open_source_refuses_an_external_sign_in_redirect():
+    """A login screen must never be used as the requested source."""
+    page = Mock(url="https://auth.example.test/sign-in")
+    with unittest.TestCase().assertRaisesRegex(RuntimeError, "redirected"):
+        background_.open_source(page, "https://example.test/work")
+    page.goto.assert_called_once_with(
+        "https://example.test/work", wait_until="domcontentloaded", timeout=15000
+    )
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_source_origin_uses_the_real_host_and_port,
+        test_open_source_refuses_an_external_sign_in_redirect,
     ))

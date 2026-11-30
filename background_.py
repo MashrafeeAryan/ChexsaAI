@@ -2,6 +2,8 @@
 
 from urllib.parse import urlsplit
 
+from playwright.sync_api import Error
+
 
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
@@ -22,3 +24,20 @@ def source_origin(url):
     ):
         raise ValueError("Give a web page URL without embedded credentials.")
     return address.scheme, host.casefold(), port or (443 if address.scheme == "https" else 80)
+
+
+def open_source(page, url):
+    """Open an approved page and check that it did not lead to another site."""
+    origin = source_origin(url)
+    try:
+        response = page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        if source_origin(page.url) != origin:
+            raise RuntimeError("The page redirected to a different site. Check the source or sign in first.")
+    except (Error, ValueError):
+        raise RuntimeError("Could not open the approved page in the background browser.") from None
+
+    if response is None or not response.ok:
+        if response is not None and response.status in (401, 403):
+            raise RuntimeError("This page needs access. Sign in with Chexsa's background profile.")
+        raise RuntimeError("The approved page did not load successfully.")
+    return page.url
