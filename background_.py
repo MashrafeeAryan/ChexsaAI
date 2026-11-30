@@ -245,6 +245,30 @@ def format_schedule(watch):
     return f"{watch['name']}: {when} local time"
 
 
+def claim_weekly(watch, state, now):
+    """Reserve a due check once, even when two app processes see the same schedule."""
+    claimed = False
+
+    def claim(current):
+        nonlocal claimed
+        schedule = current.get("schedule")
+        if (
+            current.get("id") != watch.get("id") or schedule is None
+            or schedule != watch.get("schedule") or schedule["next"] > now
+        ):
+            return
+        current["schedule"] = {
+            **schedule, "next": next_weekly(schedule["day"], schedule["minute"], now),
+        }
+        claimed = True
+
+    try:
+        current = update_watch(watch["name"], state, claim)
+    except ValueError:
+        return None
+    return current if claimed else None
+
+
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
     if not isinstance(url, str) or not url or len(url) > 2048:
