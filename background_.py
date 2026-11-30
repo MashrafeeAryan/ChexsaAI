@@ -410,6 +410,15 @@ def format_agenda(reading, items):
         for item in group[:12]:
             summary = " | ".join(value for value in (item["label"], item["due"], item["status"]) if value)
             lines.extend([f"- {summary}", f"  {item['url']}"])
+            details = reading.get("details", {})
+            if item["url"] in details:
+                excerpt = details[item["url"]]
+                if excerpt:
+                    lines.append(f"  From the instructions: {excerpt}")
+                elif excerpt is None:
+                    lines.append("  The detail page could not be read.")
+                else:
+                    lines.append("  No labeled instructions were visible on the detail page.")
         if len(group) > 12:
             lines.append(f"  {len(group) - 12} more items in this group.")
     if any(not item["status"] for item in items):

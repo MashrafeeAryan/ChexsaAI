@@ -363,6 +363,17 @@ def test_saved_scope_is_used_only_for_the_named_source():
             check.assert_called_once_with(url, state)
 
 
+def test_report_shows_instruction_excerpts_and_unavailable_details():
+    root = "https://example.test"
+    reading = {"title": "Course", "url": root + "/work", "truncated": False,
+               "details": {root + "/work/1": "Upload one PDF", root + "/work/2": None}}
+    items = [{"label": str(i), "url": root + f"/work/{i}", "due": "", "status": "missing", "timestamp": ""}
+             for i in (1, 2)]
+    report = background_.format_agenda(reading, items)
+    assert "From the instructions: Upload one PDF" in report
+    assert "The detail page could not be read." in report
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -385,6 +396,7 @@ def load_tests(loader, tests, pattern):
         test_instructions_excerpts_come_from_labeled_page_text,
         test_detail_reads_are_bounded_and_skip_completed_work,
         test_saved_scope_is_used_only_for_the_named_source,
+        test_report_shows_instruction_excerpts_and_unavailable_details,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
