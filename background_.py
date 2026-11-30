@@ -86,6 +86,12 @@ def list_watches(state):
     return sorted((decode_watch(row[0]) for row in rows), key=lambda watch: watch["name"].casefold())
 
 
+def forget_watch(name, state):
+    """Remove a saved source when asked."""
+    with closing(watch_database(state)) as database, database:
+        return database.execute("DELETE FROM watches WHERE id = ?", (watch_key(name),)).rowcount == 1
+
+
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
     if not isinstance(url, str) or not url or len(url) > 2048:
