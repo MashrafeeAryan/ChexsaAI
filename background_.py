@@ -238,6 +238,13 @@ def stop_weekly(name, state):
     return update_watch(name, state, lambda watch: watch.pop("schedule", None))
 
 
+def format_schedule(watch):
+    """Show when a scheduled source will next become due on this laptop."""
+    schedule = watch["schedule"]
+    when = datetime.fromtimestamp(schedule["next"]).strftime("%a %Y-%m-%d %H:%M")
+    return f"{watch['name']}: {when} local time"
+
+
 def source_origin(url):
     """Return the site a check may read, such as ('https', 'example.test', 443)."""
     if not isinstance(url, str) or not url or len(url) > 2048:
@@ -565,6 +572,19 @@ def run_background(message, state):
             return "This source does not have a saved report yet."
         checked = datetime.fromtimestamp(watch["report_at"]).strftime("%Y-%m-%d %H:%M local time")
         return f"Saved report from {checked}\n\n{watch['report']}"
+    if len(parts) == 2 and parts[0].casefold() == "/weekly":
+        name, separator, value = parts[1].partition("|")
+        if not separator:
+            raise ValueError("Use /weekly NAME | Mon 09:00.")
+        watch = save_weekly(name, value, state)
+        return f"Weekly check saved. Next due: {format_schedule(watch)}."
+    if len(parts) == 2 and parts[0].casefold() == "/unschedule":
+        stop_weekly(parts[1], state)
+        return "Weekly check removed."
+    if message.strip().casefold() == "/schedule":
+        return "\n".join(
+            format_schedule(watch) for watch in list_watches(state) if "schedule" in watch
+        ) or "No weekly checks saved."
     if message.strip().casefold() == "/watches":
         return "\n".join(watch["name"] for watch in list_watches(state)) or "No saved sources."
     if len(parts) == 2 and parts[0].casefold() == "/forget-watch":

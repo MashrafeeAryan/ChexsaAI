@@ -474,6 +474,16 @@ def test_weekly_schedule_can_be_removed_without_forgetting_the_source():
         assert background_.get_watch("Course", state) == watch
 
 
+def test_weekly_commands_register_list_and_cancel_the_schedule():
+    with TemporaryDirectory() as folder:
+        state = {"_background_db": Path(folder) / "watches.sqlite3"}
+        background_.save_watch("Course", "https://example.test/", state)
+        assert "Weekly check saved" in background_.run_background("/weekly Course | Mon 09:00", state)
+        assert "Course: Mon" in background_.run_background("/schedule", state)
+        background_.run_background("/unschedule Course", state)
+        assert background_.run_background("/schedule", state) == "No weekly checks saved."
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -506,6 +516,7 @@ def load_tests(loader, tests, pattern):
         test_change_report_includes_updated_status_and_source_links,
         test_weekly_time_uses_the_next_local_occurrence,
         test_weekly_schedule_can_be_removed_without_forgetting_the_source,
+        test_weekly_commands_register_list_and_cancel_the_schedule,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
