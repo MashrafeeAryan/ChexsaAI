@@ -69,6 +69,30 @@ class AppWorkerTests(unittest.TestCase):
             shutdown.set()
             worker.join(timeout=3)
 
+    def test_background_mode_uses_its_own_worker_state(self):
+        """The job receives the stop switch and returns a background result."""
+        jobs, events = Queue(), Queue()
+        cancel, shutdown = Event(), Event()
+
+        def check(text, state):
+            assert state["_cancel"] is cancel
+            return text.upper()
+
+        worker = Thread(
+            target=run_worker, args=(jobs, events, cancel, shutdown),
+            kwargs={"handlers": {"background": check}},
+        )
+        worker.start()
+        try:
+            self.assertEqual(events.get(timeout=3)["kind"], "ready")
+            jobs.put({"mode": "background", "kind": "task", "text": "check"})
+            self.assertEqual(events.get(timeout=3)["kind"], "started")
+            result = events.get(timeout=3)
+            self.assertEqual((result["mode"], result["text"]), ("background", "CHECK"))
+        finally:
+            shutdown.set()
+            worker.join(timeout=3)
+
     def test_stop_before_queued_action(self):
         """Stop cannot be lost when pressed just before the worker takes a job."""
         jobs, events = Queue(), Queue()

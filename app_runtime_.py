@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 SETTING_KEYS = ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "VISION_MODEL")
-APP_MODES = ("desktop", "browser", "gmail", "visual", "auto")
+APP_MODES = ("desktop", "browser", "gmail", "visual", "auto", "background")
 MASCOTS = ("Foxy", "Fluffy", "Bruhhh")
 
 
@@ -301,6 +301,7 @@ def _load_engines(states):
         import desktop_
         from visual_ import run_visual_agent
         from browser_ import close_browser
+        from background_ import run_background
         from plugins.gmail import gmail_agent_
     except BaseException:
         pythoncom.CoUninitialize()
@@ -316,6 +317,7 @@ def _load_engines(states):
 
     handlers = {
         "auto": run_auto,
+        "background": run_background,
         "browser": agent_.run_agent,
         "desktop": desktop_agent_.run_desktop_agent,
         "gmail": gmail_agent_.run_gmail_agent,
