@@ -404,12 +404,20 @@ def read_source(page, origin):
 
 def instruction_excerpt(text):
     """Keep a short excerpt beneath an explicit instructions or submission heading."""
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    lines = evidence_lines(text)
+    headings = {"instructions", "submission instructions", "what to submit", "submission type"}
     for index, line in enumerate(lines):
         label, _, rest = line.partition(":")
-        normalized = label.strip().casefold()
-        if normalized in {"instructions", "submission instructions", "what to submit", "submission type"}:
-            return " ".join([rest.strip(), *lines[index + 1:index + 4]]).strip()[:600]
+        if label.strip().casefold() not in headings:
+            continue
+        excerpt = [rest.strip()]
+        for follower in lines[index + 1:index + 4]:
+            if follower.partition(":")[0].strip().casefold() in headings | {"status", "due", "deadline"}:
+                break
+            excerpt.append(follower)
+        text = " ".join(part for part in excerpt if part)
+        if text:
+            return text[:600]
     return ""
 
 
