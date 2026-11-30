@@ -357,10 +357,13 @@ def read_source(page, origin):
     if address is None:
         raise RuntimeError("The open page is outside the approved site.")
     reading = page.evaluate("""() => {
-        const root = document.querySelector('main, [role=main]') || document.body;
+        const visible = element => element.getClientRects().length
+            && getComputedStyle(element).visibility === 'visible';
+        const root = [...document.querySelectorAll('main, [role=main]')].find(visible)
+            || document.body;
         const links = [];
         for (const anchor of root.querySelectorAll('a[href]')) {
-            if (!anchor.getClientRects().length) continue;
+            if (!visible(anchor)) continue;
             const label = anchor.innerText.trim();
             if (!label) continue;
             const row = anchor.closest('li, tr, article, [role=row], [role=listitem]');
@@ -370,7 +373,7 @@ def read_source(page, origin):
                 label: label.slice(0, 250),
                 url: anchor.href,
                 nearby: area ? area.innerText.slice(0, 900) : '',
-                times: times.filter(time => time.getClientRects().length).slice(0, 4).map(time => ({
+                times: times.filter(visible).slice(0, 4).map(time => ({
                     value: time.dateTime.slice(0, 60),
                     label: time.innerText.slice(0, 200),
                     context: time.parentElement.innerText.trim().slice(0, 250),
