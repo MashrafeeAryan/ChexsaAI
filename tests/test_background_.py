@@ -143,8 +143,17 @@ def test_terminal_background_commands_do_not_use_the_foreground_agent():
     foreground.assert_not_called()
 
 
+def test_report_uses_visible_line_breaks():
+    reading = {"title": "Work", "url": "https://example.test/", "text": "Notes",
+               "links": [], "truncated": False}
+    assert background_.format_source(reading).splitlines() == [
+        "Work", "https://example.test/", "", "Notes",
+    ]
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_report_uses_visible_line_breaks,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

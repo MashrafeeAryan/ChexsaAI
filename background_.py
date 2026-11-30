@@ -152,7 +152,7 @@ def format_source(reading):
         lines.extend(f"{link['label']} - {link['url']}" for link in reading["links"][:15])
     if reading["truncated"] or len(reading["text"]) > 4000 or len(reading["links"]) > 15:
         lines.extend(["", "The report shows only part of this page."])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def run_background(message, state):
