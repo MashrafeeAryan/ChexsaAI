@@ -121,7 +121,7 @@ def test_background_command_passes_the_exact_page_to_the_reader():
     url = "https://example.test/work"
     state = {}
     with (
-        patch.object(background_, "check_source", return_value={"example": True}) as check,
+        patch.object(background_, "check_source", return_value={"links": []}) as check,
         patch.object(background_, "format_source", return_value="Report"),
     ):
         assert background_.run_background(f"/check {url}", state) == "Report"
@@ -213,7 +213,7 @@ def test_check_and_sign_in_accept_a_saved_name():
         url = "https://example.test/class"
         background_.save_watch("PSE 440", url, state)
         with (
-            patch.object(background_, "check_source") as check,
+            patch.object(background_, "check_source", return_value={"links": []}) as check,
             patch.object(background_, "format_source", return_value="Report"),
             patch.object(background_, "sign_in_background") as login,
         ):
@@ -279,6 +279,16 @@ def test_agenda_reports_missing_status_and_links():
     assert "Overdue or missing" not in report
 
 
+def test_check_selects_the_agenda_when_the_page_has_work_items():
+    root = "https://example.test"
+    reading = {"title": "Course", "url": root + "/work", "truncated": False, "links": [
+        {"label": "Report", "url": root + "/report", "nearby": "Report\nMissing"},
+    ]}
+    with patch.object(background_, "check_source", return_value=reading):
+        report = background_.run_background(f"/check {reading['url']}", {})
+    assert "Overdue or missing" in report and root + "/report" in report
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
@@ -294,6 +304,7 @@ def load_tests(loader, tests, pattern):
         test_agenda_uses_rows_with_deadlines_or_status,
         test_agenda_only_calls_a_past_date_overdue_with_incomplete_status,
         test_agenda_reports_missing_status_and_links,
+        test_check_selects_the_agenda_when_the_page_has_work_items,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,

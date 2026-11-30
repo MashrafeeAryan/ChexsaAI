@@ -367,7 +367,8 @@ def run_background(message, state):
         url = resolve_source(parts[1], state)
         with measure_task(state):
             reading = check_source(url, state)
-            report = format_source(reading)
+            items = agenda_items(reading)
+            report = format_agenda(reading, items) if items else format_source(reading)
             record_outcome("verified")
             return report
     if len(parts) == 2 and parts[0].casefold() == "/signin":
