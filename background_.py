@@ -1,12 +1,18 @@
 """Read approved websites in Chexsa's own browser profile."""
 
+import json
+import sqlite3
+from contextlib import closing
+from hashlib import sha256
+from pathlib import Path
+
 from unicodedata import normalize
 from urllib.parse import urlsplit, urlunsplit
 
 from playwright.sync_api import Error
 
 from browser_ import background_tab
-from app_runtime_ import check_cancelled
+from app_runtime_ import check_cancelled, settings_path
 from task_metrics_ import measure_task, record_outcome
 
 
@@ -16,6 +22,52 @@ def watch_name(name):
     if not name or len(name) > 80 or "|" in name or any(not char.isprintable() for char in name):
         raise ValueError("Give a short source name, such as PSE 440.")
     return name
+
+
+def watch_database(state):
+    """Open the small local store shared by background checks in this account."""
+    path = Path(state.get("_background_db") or settings_path().with_name("background.sqlite3"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path, timeout=2)
+    try:
+        connection.execute("CREATE TABLE IF NOT EXISTS watches (id TEXT PRIMARY KEY, data BLOB)")
+    except sqlite3.Error:
+        connection.close()
+        raise
+    return connection
+
+
+def watch_key(name):
+    """Use the same lookup key for PSE 440 and pse 440."""
+    return sha256(watch_name(name).casefold().encode()).hexdigest()
+
+
+def encode_watch(watch):
+    """Ask Windows to protect saved URLs and reports for this account."""
+    import win32crypt
+
+    return win32crypt.CryptProtectData(json.dumps(watch).encode(), "Chexsa background",
+                                       None, None, None, 1)
+
+
+def decode_watch(data):
+    """Read a saved source using the same Windows account that stored it."""
+    import win32crypt
+
+    return json.loads(win32crypt.CryptUnprotectData(data, None, None, None, 1)[1])
+
+
+def save_watch(name, url, state):
+    """Save one explicitly chosen URL. Keep an existing name tied to its source."""
+    name = watch_name(name)
+    url = approved_link(url, source_origin(url))
+    watch = {"name": name, "url": url}
+    with closing(watch_database(state)) as database, database:
+        try:
+            database.execute("INSERT INTO watches VALUES (?, ?)", (watch_key(name), encode_watch(watch)))
+        except sqlite3.IntegrityError:
+            raise ValueError("That source name is already saved. Forget it before changing its URL.") from None
+    return watch
 
 
 def source_origin(url):

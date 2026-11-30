@@ -1,5 +1,8 @@
 """Check background website tasks without using any real accounts."""
 
+import sqlite3
+from tempfile import TemporaryDirectory
+from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
@@ -157,10 +160,26 @@ def test_watch_names_are_short_normalized_labels():
         background_.watch_name("two | names")
 
 
+def test_watch_storage_keeps_urls_private_and_refuses_replacement():
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "watches.sqlite3"
+        state = {"_background_db": path}
+        url = "https://example.test/private-course"
+        assert background_.save_watch("Course", url, state)["url"] == url
+        with unittest.TestCase().assertRaisesRegex(ValueError, "already saved"):
+            background_.save_watch("course", "https://else.test/", state)
+        assert b"private-course" not in path.read_bytes()
+        with sqlite3.connect(path) as database:
+            data = database.execute("SELECT data FROM watches").fetchone()[0]
+        assert background_.decode_watch(data)["url"] == url
+        database.close()
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_report_uses_visible_line_breaks,
         test_watch_names_are_short_normalized_labels,
+        test_watch_storage_keeps_urls_private_and_refuses_replacement,
         test_source_origin_uses_the_real_host_and_port,
         test_open_source_refuses_an_external_sign_in_redirect,
         test_manual_sign_in_uses_the_background_profile_visibly,
