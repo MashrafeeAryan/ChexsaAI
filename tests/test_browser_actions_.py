@@ -38,6 +38,15 @@ class BrowserActionInputTests(unittest.TestCase):
         old.close.assert_called_once_with()
         self.assertIs(page, context.new_page.return_value)
 
+    def test_background_start_failure_stops_the_browser_driver(self):
+        """A profile or Chrome startup failure does not leak the driver."""
+        with patch.object(browser_, "sync_playwright") as start:
+            runtime = start.return_value.start.return_value
+            runtime.chromium.launch_persistent_context.side_effect = RuntimeError("busy")
+            with self.assertRaisesRegex(RuntimeError, "busy"):
+                browser_.open_background_browser()
+        runtime.stop.assert_called_once_with()
+
     def test_background_profile_uses_a_separate_folder(self):
         """Background tasks cannot accidentally reuse the regular Chrome profile."""
         with patch.dict("os.environ", {"LOCALAPPDATA": "C:/example"}):
