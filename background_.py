@@ -140,3 +140,15 @@ def check_source(url, state):
         reading = read_source(page, origin)
         check_cancelled(state)
     return reading
+
+
+def format_source(reading):
+    """Show the visible text and where it came from, even without an AI model."""
+    lines = [reading["title"] or "Background check", reading["url"], ""]
+    lines.append(reading["text"][:4000] or "No readable text was visible.")
+    if reading["links"]:
+        lines.extend(["", "Links from the page"])
+        lines.extend(f"{link['label']} - {link['url']}" for link in reading["links"][:15])
+    if reading["truncated"] or len(reading["text"]) > 4000 or len(reading["links"]) > 15:
+        lines.extend(["", "The report shows only part of this page."])
+    return "\\n".join(lines)
