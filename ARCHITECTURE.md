@@ -30,6 +30,10 @@ cli_.py: user request
                     -> read again -> next model decision
 ```
 
+Browser code lives in [`chexsa_engine/browser/`](chexsa_engine/browser/).
+Windows and screenshot code lives in [`chexsa_engine/desktop/`](chexsa_engine/desktop/).
+See the [file guide](file_use.md) for where to start reading each engine.
+
 ## Browser efficiency
 
 - **Checked groups:** one model decision can request up to five independent actions. Typing can be followed by one final click.

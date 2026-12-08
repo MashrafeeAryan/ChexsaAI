@@ -1,30 +1,41 @@
 # What each file does
 
-The new Python files end in `_`. The old code was removed; Git history keeps it.
+Start with [the terminal chat](cli_.py) or [the desktop app](app_.py).
+Both send your request to an engine.
 
-Gmail integration code stays together in `plugins/gmail/`. Other service integrations can get their own folder under `plugins/`.
+## Where to look first
 
-## App files
-
-| File | Simple purpose |
+| Folder or file | What it does |
 | --- | --- |
-| `app_.py` | Shows the desktop chat, sidebar, mascots, controls, and settings dialog. |
-| `chexsa_assets/` | Keeps Foxy, Fluffy, and Bruhhh artwork packaged with the app. |
-| `app_runtime_.py` | Saves encrypted settings and runs tasks and audio away from the window. |
-| `DESKTOP_APP_.md` | Explains the desktop app, development command, storage, and future updates. |
-| `cli_.py` | Shows the terminal chat and sends your request to the selected engine. |
-| `agent_.py` | Holds the browser task together and keeps in-memory progress for /continue. |
-| `browser_.py` | Opens Chrome, reads exact controls, runs checked actions/groups, and waits locally. |
-| `llm_.py` | Sends the browser request to the model and checks its JSON answer. |
-| `observations_.py` | Chooses smaller page context, checks inputs, and compacts completed/unfinished action history. |
-| `desktop_agent_.py` | Gives the model desktop tools and checks progress on its task. |
-| `files_.py` | Creates text, code, or Word (.docx) files, saves them, and checks the contents. |
-| `desktop_.py` | Finds Windows apps, reads controls, clicks, types, and sends shortcuts. |
-| `plugins/gmail/gmail_auth_.py` | Opens Google sign-in and saves encrypted account access outside Git. |
-| `plugins/gmail/gmail_.py` | Searches and reads mail, verifies drafts, and records sends to prevent duplicates. |
-| `plugins/gmail/gmail_agent_.py` | Lets the AI choose Gmail tools and remembers the selected draft. |
-| `plugins/gmail/GMAIL_SETUP_.md` | Explains Google setup, Gmail commands, draft editing, and voice use. |
-| `voice_.py` | Listens for Hey Chexsa, sends requests to the selected agent, and speaks the result. |
+| [`cli_.py`](cli_.py) | Reads a terminal message and sends it to the selected engine. |
+| [`app_.py`](app_.py) and [`app_runtime_.py`](app_runtime_.py) | Show the chat window, save settings, and run tasks in the background. |
+| [`voice_.py`](voice_.py) | Listens for Hey Chexsa and reads the engine's reply aloud. |
+| [`mcp_server_.py`](mcp_server_.py) | Makes Chexsa tools available to other apps through MCP. |
+| [`chexsa_engine/browser/`](chexsa_engine/browser/) | Reads pages, runs browser actions, and checks saved websites. |
+| [`chexsa_engine/desktop/`](chexsa_engine/desktop/) | Reads Windows apps and carries out desktop actions. |
+| [`plugins/`](plugins/) | Keeps Gmail and Canvas service code together. |
+| [`tests/`](tests/) | Checks that the tools behave as expected. |
+| [`chexsa_assets/`](chexsa_assets/) | Holds the Foxy, Fluffy, and Bruhhh artwork. |
+
+## Inside the engines
+
+| Start here | What it does |
+| --- | --- |
+| [`browser/agent_.py`](chexsa_engine/browser/agent_.py) | Runs a browser task from the first request through verification. |
+| [`browser/browser_.py`](chexsa_engine/browser/browser_.py) | Opens Chrome and checks the exact element before acting. |
+| [`browser/background_.py`](chexsa_engine/browser/background_.py) | Reads approved pages in a separate Chrome profile and saves reports. |
+| [`browser/llm_.py`](chexsa_engine/browser/llm_.py) | Asks the model what to do and checks its reply. |
+| [`desktop/desktop_agent_.py`](chexsa_engine/desktop/desktop_agent_.py) | Runs a Windows task one tool at a time. |
+| [`desktop/desktop_.py`](chexsa_engine/desktop/desktop_.py) | Finds Windows controls and clicks or types into the chosen one. |
+| [`desktop/visual_.py`](chexsa_engine/desktop/visual_.py) | Handles screenshot and pointer tools in Visual desktop mode. |
+| [`observations_.py`](chexsa_engine/observations_.py) | Chooses what page context to send and tracks progress. |
+| [`files_.py`](chexsa_engine/files_.py) | Reads, creates, edits, and verifies files directly. |
+| [`task_metrics_.py`](chexsa_engine/task_metrics_.py) | Counts model calls, tokens, and task timing. |
+
+## Service plugins
+
+- [Gmail](plugins/gmail/) handles sign-in, search, drafts, and confirmed sending. See the [Gmail setup guide](plugins/gmail/GMAIL_SETUP_.md).
+- [Canvas](plugins/canvas_.py) handles Canvas requests and assignment details.
 
 ## Setup and docs
 
@@ -108,7 +119,7 @@ Start desktop mode with `python cli_.py`. For example:
 - `Create a Markdown file called ideas.md with my project ideas.`
 - `Create ai_essay.docx with a short essay about AI in education.`
 
-The model chooses the path and text; `files_.py` creates and saves the file.
+The model chooses the path and text. [The file engine](chexsa_engine/files_.py) creates and saves the file.
 Relative paths go inside the repository's `output/` folder. You can also request
 an absolute path. Chexsa reads the contents back before reporting success.
 Existing files are never overwritten, and generated code is not executed.

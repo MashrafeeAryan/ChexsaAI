@@ -261,7 +261,7 @@ not create an independent plugin-update system.
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -q
-python -m compileall -q app_.py app_runtime_.py visual_.py plugins tests
+python -m compileall -q app_.py app_runtime_.py chexsa_engine plugins tests
 ```
 
 The app tests use fake task and audio responses. Real Tk widgets check chat,
