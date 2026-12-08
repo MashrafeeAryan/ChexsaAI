@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
-import background_
+from chexsa_engine.browser import background_
 
 
 def test_source_origin_uses_the_real_host_and_port():

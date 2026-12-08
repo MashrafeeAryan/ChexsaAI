@@ -50,7 +50,7 @@ def test_draft_saves_a_supported_file():
     from pathlib import Path
     from tempfile import TemporaryDirectory
     from unittest.mock import patch
-    import files_
+    from chexsa_engine import files_
 
     with TemporaryDirectory() as folder, patch.object(files_, "OUTPUT_DIR", Path(folder)):
         details = {"id": 9, "allowed_extensions": ["txt"]}
@@ -168,7 +168,7 @@ def test_browser_command_reviews_before_any_upload():
     from tempfile import TemporaryDirectory
     from unittest.mock import patch
     import httpx
-    from agent_ import run_agent
+    from chexsa_engine.browser.agent_ import run_agent
 
     school = "https://school.example"
     url = school + "/courses/3/assignments/9"
@@ -269,8 +269,8 @@ def test_plain_draft_uses_the_open_assignment():
     from tempfile import TemporaryDirectory
     from unittest.mock import Mock, patch
     import httpx
-    import files_
-    import agent_
+    from chexsa_engine import files_
+    from chexsa_engine.browser import agent_
 
     school = "https://school.example"
     page = Mock(url=school + "/courses/3/assignments/9")
@@ -343,7 +343,7 @@ def test_desktop_chat_routes_canvas_and_keeps_the_review():
 def test_canvas_tab_needs_a_clear_target():
     """With two assignments open, use the focused tab or ask for the link."""
     from unittest.mock import Mock
-    from agent_ import _canvas_tab
+    from chexsa_engine.browser.agent_ import _canvas_tab
 
     school = "https://school.example"
     first = Mock(url=school + "/courses/3/assignments/9")
@@ -370,7 +370,7 @@ def test_outline_prompt_uses_only_assignment_context():
     create.return_value = SimpleNamespace(choices=[SimpleNamespace(
         message=SimpleNamespace(content='{"draft":"Topic and points","question":""}')
     )])
-    with patch("llm_.model_client", return_value=(model, "fixture")):
+    with patch("chexsa_engine.browser.llm_.model_client", return_value=(model, "fixture")):
         result = canvas.draft_text(
             {"name": "Practice", "description": "<p>Explain the topic.</p>"},
             outline=True,
@@ -388,7 +388,7 @@ def test_outline_saves_a_real_word_file():
     from pathlib import Path
     from tempfile import TemporaryDirectory
     from unittest.mock import patch
-    import files_
+    from chexsa_engine import files_
 
     details = {"id": 9, "allowed_extensions": ["pdf"]}
     with (
@@ -409,8 +409,8 @@ def test_one_request_opens_canvas_and_saves_an_outline():
     from tempfile import TemporaryDirectory
     from types import SimpleNamespace
     from unittest.mock import Mock, patch
-    import agent_
-    import files_
+    from chexsa_engine.browser import agent_
+    from chexsa_engine import files_
 
     school = "https://school.example"
     url = school + "/courses/3/assignments/9"
@@ -439,7 +439,7 @@ def test_one_request_opens_canvas_and_saves_an_outline():
         patch.object(canvas.httpx, "Client", side_effect=lambda **kw: client(transport=httpx.MockTransport(assignment), **kw)),
         patch.object(agent_, "open_browser", return_value=(object(), page)),
         patch.object(agent_, "get_reply") as browser_model,
-        patch("llm_.model_client", return_value=(model, "fixture")),
+        patch("chexsa_engine.browser.llm_.model_client", return_value=(model, "fixture")),
         patch.object(files_, "OUTPUT_DIR", Path(folder)),
     ):
         state = {}
@@ -463,7 +463,7 @@ def test_outline_stop_or_missing_material_leaves_no_file():
     from threading import Event
     from unittest.mock import patch
     from app_runtime_ import check_cancelled
-    import files_
+    from chexsa_engine import files_
 
     stop = Event()
 

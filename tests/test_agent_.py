@@ -9,10 +9,10 @@ from pathlib import Path
 import unittest
 from unittest.mock import DEFAULT, Mock, patch
 
-import agent_
-import browser_
-import llm_
-import task_metrics_
+from chexsa_engine.browser import agent_
+from chexsa_engine.browser import browser_
+from chexsa_engine.browser import llm_
+from chexsa_engine import task_metrics_
 
 
 class AgentLoopTests(unittest.TestCase):
@@ -157,7 +157,7 @@ class AgentLoopTests(unittest.TestCase):
             {"action": "capture_page_text"},
             {"action": "save_capture", "capture": 1, "path": "fixture.txt", "finish": True},
         ]
-        with TemporaryDirectory() as folder, patch("files_.OUTPUT_DIR", Path(folder)):
+        with TemporaryDirectory() as folder, patch("chexsa_engine.files_.OUTPUT_DIR", Path(folder)):
             result = agent_.run_agent("Save this page to fixture.txt", state)
             assert "Created and verified file" in result
             saved = Path(folder) / "fixture.txt"
@@ -195,7 +195,7 @@ class AgentLoopTests(unittest.TestCase):
         desktop = {}
         with (
             TemporaryDirectory() as folder,
-            patch("files_.OUTPUT_DIR", Path(folder)),
+            patch("chexsa_engine.files_.OUTPUT_DIR", Path(folder)),
             patch.object(agent_, "choose_engine", return_value={"mode": "browser"}),
         ):
             message = "Save the page text as example.txt"
@@ -919,7 +919,7 @@ class AgentLoopTests(unittest.TestCase):
 class AgentModelPayloadTests(unittest.TestCase):
     def test_long_request_text_is_referenced_without_losing_generated_text(self):
         """Repeated text stays recoverable from the request; new content stays in history."""
-        from observations_ import compact_history
+        from chexsa_engine.observations_ import compact_history
 
         supplied = "Example information for the requested document. " * 6
         generated = "New generated content that was not supplied. " * 6
@@ -951,7 +951,7 @@ class AgentModelPayloadTests(unittest.TestCase):
         self,
     ):
         """Only the completed prefix is progress; local plans and errors stay intact."""
-        from observations_ import compact_history
+        from chexsa_engine.observations_ import compact_history
 
         actions = [
             {"action": "type", "backend_node_id": number, "text": "Supplied value"}

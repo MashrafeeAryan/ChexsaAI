@@ -9,9 +9,9 @@ from random import choice
 import re
 import sys
 
-from agent_ import is_canvas_request, run_agent, run_auto_agent
-from desktop_agent_ import run_desktop_agent
-from browser_ import close_browser
+from chexsa_engine.browser.agent_ import is_canvas_request, run_agent, run_auto_agent
+from chexsa_engine.desktop.desktop_agent_ import run_desktop_agent
+from chexsa_engine.browser.browser_ import close_browser
 from plugins.gmail import run_gmail_agent
 
 GREETING = "Hi Mashrafee, what can I do for you today?"

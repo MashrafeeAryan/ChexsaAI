@@ -294,14 +294,14 @@ def _load_engines(states):
     # Windows accessibility uses COM. Initialize it here, not on Tk's UI thread.
     pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)
     try:
-        import agent_
-        import desktop_agent_
-        import llm_
-        import files_
-        import desktop_
-        from visual_ import run_visual_agent
-        from browser_ import close_browser
-        from background_ import run_background
+        from chexsa_engine.browser import agent_
+        from chexsa_engine.desktop import desktop_agent_
+        from chexsa_engine.browser import llm_
+        from chexsa_engine import files_
+        from chexsa_engine.desktop import desktop_
+        from chexsa_engine.desktop.visual_ import run_visual_agent
+        from chexsa_engine.browser.browser_ import close_browser
+        from chexsa_engine.browser.background_ import run_background
         from plugins.gmail import gmail_agent_
     except BaseException:
         pythoncom.CoUninitialize()
@@ -399,7 +399,7 @@ def run_worker(jobs, events, cancel, shutdown, initial_settings=None, handlers=N
             mode = job.get("mode", "desktop")
             try:
                 if mode == "desktop" and job["kind"] == "task" and "browser" in handlers:
-                    from agent_ import is_canvas_request
+                    from chexsa_engine.browser.agent_ import is_canvas_request
 
                     if is_canvas_request(job["text"], states["browser"]):
                         mode = "browser"

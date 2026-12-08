@@ -9,8 +9,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 import cli_
-import desktop_
-import desktop_agent_ as agent
+from chexsa_engine.desktop import desktop_
+from chexsa_engine.desktop import desktop_agent_ as agent
 
 
 # Make a native tool-call reply like the API returns, without calling the API.

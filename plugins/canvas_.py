@@ -87,7 +87,7 @@ def assignment_text(html):
 def draft_text(details, notes="", *, outline=False):
     """Ask the current model for a draft or a question about missing material."""
     from openai import APIError
-    from llm_ import model_client
+    from chexsa_engine.browser.llm_ import model_client
 
     context = json.dumps({
         "title": details.get("name", ""),
@@ -141,7 +141,7 @@ def save_draft(details, check, notes=""):
 def save_response(details, result, suffix, label, check):
     """Save generated text and return the verified file path."""
     from uuid import uuid4
-    from files_ import write_file
+    from chexsa_engine.files_ import write_file
 
     check()
     if result["question"].strip():

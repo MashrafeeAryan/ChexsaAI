@@ -4,8 +4,8 @@ from copy import deepcopy
 import unittest
 from unittest.mock import Mock, call, patch
 
-import browser_
-import observations_
+from chexsa_engine.browser import browser_
+from chexsa_engine import observations_
 
 
 def example_tree():

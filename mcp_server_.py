@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-import files_
+from chexsa_engine import files_
 
 
 def file_path(folder, name):

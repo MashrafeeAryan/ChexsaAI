@@ -12,7 +12,8 @@ from hashlib import sha256
 import json  # Convert model arguments between JSON text and Python data.
 import os  # Read the API settings loaded from .env.
 from app_runtime_ import check_cancelled
-from task_metrics_ import call_model, measure_task, record_outcome
+from chexsa_engine import PROJECT_ROOT
+from chexsa_engine.task_metrics_ import call_model, measure_task, record_outcome
 from pathlib import Path
 import re  # Find word counts and file requests in the user's message.
 from time import monotonic, sleep  # Set waiting limits and pause between checks.
@@ -25,14 +26,14 @@ from pywinauto.application import ProcessNotFoundError, process_module
 from comtypes import COMError
 
 # Save files directly and read them back to check the result.
-import files_
-from observations_ import shown_control_ids
-from files_ import (
+from chexsa_engine import files_
+from chexsa_engine.observations_ import shown_control_ids
+from chexsa_engine.files_ import (
     copy_file_text, edit_file, read_csv_rows, read_file, read_file_section, write_file,
 )
 
 # These functions do the actual Windows actions chosen by the model.
-from desktop_ import (
+from chexsa_engine.desktop.desktop_ import (
     click_control,
     find_app,
     find_open_app,
@@ -50,7 +51,7 @@ from desktop_ import (
     select_control,
 )
 
-load_dotenv(Path(__file__).with_name(".env"))  # Reuse the existing API settings.
+load_dotenv(PROJECT_ROOT / ".env")  # Reuse the existing API settings.
 _client = None  # Create the API client once, then reuse it.
 
 

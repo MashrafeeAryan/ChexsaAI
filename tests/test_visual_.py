@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-import visual_
+from chexsa_engine.desktop import visual_
 
 
 class VisualTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class VisualTests(unittest.TestCase):
         """Only the chosen window region is captured, including negative screen origins."""
         bounds = (-600, 100, 0, 400)
         with (
-            patch("visual_.window_bounds", return_value=(42, bounds)),
+            patch("chexsa_engine.desktop.visual_.window_bounds", return_value=(42, bounds)),
             patch(
                 "PIL.ImageGrab.grab", return_value=Image.new("RGB", (600, 300))
             ) as grab,
@@ -30,7 +30,7 @@ class VisualTests(unittest.TestCase):
         """A window that moves during capture cannot supply action coordinates."""
         with (
             patch(
-                "visual_.window_bounds",
+                "chexsa_engine.desktop.visual_.window_bounds",
                 side_effect=[(42, (0, 0, 10, 10)), (42, (1, 0, 11, 10))],
             ),
             patch("PIL.ImageGrab.grab", return_value=Image.new("RGB", (10, 10))),
@@ -61,19 +61,19 @@ class VisualTests(unittest.TestCase):
             "captured": visual_.monotonic(),
         }
         state = {"frame": frame}
-        with patch("visual_.capture_window") as capture:
+        with patch("chexsa_engine.desktop.visual_.capture_window") as capture:
             with self.assertRaisesRegex(RuntimeError, "no longer current"):
                 visual_.checked_frame(state, "previous")
             capture.assert_not_called()
 
         changed = frame["image"].copy()
         changed.paste("white", (10, 10, 20, 20))
-        with patch("visual_.capture_window", return_value={**frame, "image": changed}):
+        with patch("chexsa_engine.desktop.visual_.capture_window", return_value={**frame, "image": changed}):
             with self.assertRaisesRegex(RuntimeError, "visible window changed"):
                 visual_.checked_frame(state, "current")
 
         with patch(
-            "visual_.capture_window", return_value={**frame, "bounds": (2, 0, 62, 60)}
+            "chexsa_engine.desktop.visual_.capture_window", return_value={**frame, "bounds": (2, 0, 62, 60)}
         ):
             with self.assertRaisesRegex(RuntimeError, "window moved"):
                 visual_.checked_frame(state, "current")
@@ -83,11 +83,11 @@ class VisualTests(unittest.TestCase):
         frame = {"preview": Image.new("RGB", (20, 10)), "bounds": (-40, 0, 0, 20)}
         state = {"frame": frame}
         with (
-            patch("visual_.checked_frame", return_value=frame),
-            patch("visual_.check_input_idle"),
-            patch("visual_.target_at", return_value=9),
-            patch("visual_.win32api.SetCursorPos") as move,
-            patch("visual_.win32api.GetCursorPos", return_value=(-29, 11)),
+            patch("chexsa_engine.desktop.visual_.checked_frame", return_value=frame),
+            patch("chexsa_engine.desktop.visual_.check_input_idle"),
+            patch("chexsa_engine.desktop.visual_.target_at", return_value=9),
+            patch("chexsa_engine.desktop.visual_.win32api.SetCursorPos") as move,
+            patch("chexsa_engine.desktop.visual_.win32api.GetCursorPos", return_value=(-29, 11)),
         ):
             visual_.move_pointer(state, "view", 5, 5)
         move.assert_called_once_with((-29, 11))
@@ -98,8 +98,8 @@ class VisualTests(unittest.TestCase):
         from contextlib import nullcontext
 
         with (
-            patch("visual_.pointer_target", return_value=nullcontext()),
-            patch("visual_.win32api.GetSystemMetrics", return_value=0),
+            patch("chexsa_engine.desktop.visual_.pointer_target", return_value=nullcontext()),
+            patch("chexsa_engine.desktop.visual_.win32api.GetSystemMetrics", return_value=0),
             patch("pywinauto.win32functions.SendInput", side_effect=[1, 1]) as send,
             self.assertRaisesRegex(RuntimeError, "uncertain"),
         ):
@@ -110,9 +110,9 @@ class VisualTests(unittest.TestCase):
         """The screenshot bounds alone do not allow clicking another window."""
         frame = {"handle": 7, "process": 42, "bounds": (0, 0, 60, 60)}
         with (
-            patch("visual_.window_bounds", return_value=(42, frame["bounds"])),
-            patch("visual_.win32gui.WindowFromPoint", return_value=9),
-            patch("visual_.win32gui.GetAncestor", return_value=8),
+            patch("chexsa_engine.desktop.visual_.window_bounds", return_value=(42, frame["bounds"])),
+            patch("chexsa_engine.desktop.visual_.win32gui.WindowFromPoint", return_value=9),
+            patch("chexsa_engine.desktop.visual_.win32gui.GetAncestor", return_value=8),
             self.assertRaisesRegex(RuntimeError, "covers"),
         ):
             visual_.target_at(frame, (5, 5))
@@ -123,8 +123,8 @@ class VisualTests(unittest.TestCase):
         from ctypes import c_int32
 
         with (
-            patch("visual_.pointer_target", return_value=nullcontext()) as target,
-            patch("visual_.send_inputs") as send,
+            patch("chexsa_engine.desktop.visual_.pointer_target", return_value=nullcontext()) as target,
+            patch("chexsa_engine.desktop.visual_.send_inputs") as send,
         ):
             visual_.scroll_pointer({}, "view", 4, 5, -2)
         target.assert_called_once_with({}, "view", 4, 5)
@@ -134,7 +134,7 @@ class VisualTests(unittest.TestCase):
 
     def test_literal_input_never_parses_shortcut_text(self):
         """Braces and an emoji become Unicode units, not executable key names."""
-        with patch("visual_.send_keyboard") as send:
+        with patch("chexsa_engine.desktop.visual_.send_keyboard") as send:
             visual_.type_literal({}, "view", "{ENTER}😀")
         events = send.call_args.args[2]
         units = [event.ki.wScan for event in events[::2]]
@@ -143,7 +143,7 @@ class VisualTests(unittest.TestCase):
 
     def test_shortcut_releases_in_reverse_order(self):
         """Ctrl+A is one chord with both keys released in the same batch."""
-        with patch("visual_.send_keyboard") as send:
+        with patch("chexsa_engine.desktop.visual_.send_keyboard") as send:
             visual_.press_keys({}, "view", ["CTRL", "A"])
         events, releases = send.call_args.args[2:]
         self.assertEqual([event.ki.wVk for event in events], [17, 65, 65, 17])
@@ -156,9 +156,9 @@ class VisualTests(unittest.TestCase):
         frame = {"handle": 7, "focus": 11}
         state = {"frame": frame, "_cancel": Event()}
         with (
-            patch("visual_.checked_frame", return_value=frame),
-            patch("visual_.keyboard_focus", return_value=12),
-            patch("visual_.send_inputs") as send,
+            patch("chexsa_engine.desktop.visual_.checked_frame", return_value=frame),
+            patch("chexsa_engine.desktop.visual_.keyboard_focus", return_value=12),
+            patch("chexsa_engine.desktop.visual_.send_inputs") as send,
         ):
             with self.assertRaisesRegex(RuntimeError, "focus changed"):
                 visual_.type_literal(state, "view", "hello")
@@ -189,10 +189,10 @@ class VisualTests(unittest.TestCase):
         ]
         state = {}
         with (
-            patch("visual_.capture_window", side_effect=[first, second]) as capture,
-            patch("visual_.click_pointer") as click,
-            patch("visual_.checked_frame") as check,
-            patch("visual_.pause_visual"),
+            patch("chexsa_engine.desktop.visual_.capture_window", side_effect=[first, second]) as capture,
+            patch("chexsa_engine.desktop.visual_.click_pointer") as click,
+            patch("chexsa_engine.desktop.visual_.checked_frame") as check,
+            patch("chexsa_engine.desktop.visual_.pause_visual"),
         ):
             result = visual_.run_visual_task(
                 "Save", 7, state, lambda *_: replies.pop(0)
@@ -216,9 +216,9 @@ class VisualTests(unittest.TestCase):
             "count": 1,
         }
         with (
-            patch("visual_.capture_window", return_value=frame),
-            patch("visual_.click_pointer") as click,
-            patch("visual_.pause_visual"),
+            patch("chexsa_engine.desktop.visual_.capture_window", return_value=frame),
+            patch("chexsa_engine.desktop.visual_.click_pointer") as click,
+            patch("chexsa_engine.desktop.visual_.pause_visual"),
         ):
             with self.assertRaisesRegex(RuntimeError, "old screenshot"):
                 visual_.run_visual_task("Save", 7, state, lambda *_: reply)
@@ -263,7 +263,7 @@ class VisualTests(unittest.TestCase):
     def test_capture_rejects_mismatched_pixel_size(self):
         """Unexpected capture scaling must never turn into guessed coordinates."""
         with (
-            patch("visual_.window_bounds", return_value=(42, (0, 0, 60, 60))),
+            patch("chexsa_engine.desktop.visual_.window_bounds", return_value=(42, (0, 0, 60, 60))),
             patch("PIL.ImageGrab.grab", return_value=Image.new("RGB", (30, 30))),
             self.assertRaisesRegex(RuntimeError, "size did not match"),
         ):

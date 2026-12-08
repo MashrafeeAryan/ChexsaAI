@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-import files_
+from chexsa_engine import files_
 
 
 def test_create_and_preserve():

@@ -1,7 +1,7 @@
 """Open Windows apps and read their visible controls."""
 
-from task_metrics_ import time_step
-from observations_ import control_details
+from chexsa_engine.task_metrics_ import time_step
+from chexsa_engine.observations_ import control_details
 
 from collections import Counter
 import json  # Keeps names readable when they contain quotes or line breaks.

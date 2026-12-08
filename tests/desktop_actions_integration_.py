@@ -13,7 +13,7 @@ import win32gui
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pywinauto import Desktop
 from pywinauto.timings import wait_until
-from desktop_ import click_control, read_window, type_text
+from chexsa_engine.desktop.desktop_ import click_control, read_window, type_text
 
 
 # Create a tiny real Windows app with duplicate buttons and ordinary text fields.
@@ -134,7 +134,7 @@ def test_connected_agent():
     import os
     from types import SimpleNamespace
     from unittest.mock import Mock, patch
-    import desktop_agent_ as agent
+    from chexsa_engine.desktop import desktop_agent_ as agent
 
     process = subprocess.Popen([sys.executable, __file__, "--fixture"], stdout=subprocess.PIPE,
                                text=True, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -225,7 +225,7 @@ def test_word():
 def test_visual_window():
     """Check visual input on our own disposable window with scripted replies."""
     import win32process
-    from visual_ import capture_window, physical_pixels, run_visual_task
+    from chexsa_engine.desktop.visual_ import capture_window, physical_pixels, run_visual_task
 
     process = subprocess.Popen(
         [sys.executable, __file__, "--fixture", "--visual-fixture"],

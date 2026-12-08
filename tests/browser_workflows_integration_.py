@@ -13,9 +13,9 @@ from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import agent_
-import browser_
-import llm_
+from chexsa_engine.browser import agent_
+from chexsa_engine.browser import browser_
+from chexsa_engine.browser import llm_
 
 FIXTURE = Path(__file__).parent / "fixtures" / "browser_workflows_.html"
 CASES = {
@@ -272,7 +272,7 @@ def check_export_from_another_tab(page, runtime):
         client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=choose)))
         with (
             TemporaryDirectory(prefix="chexsa-export-") as folder,
-            patch("files_.OUTPUT_DIR", Path(folder)),
+            patch("chexsa_engine.files_.OUTPUT_DIR", Path(folder)),
             patch.object(llm_, "model_client", return_value=(client, "fixture")),
         ):
             state = {"playwright": runtime, "page": page}

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, PropertyMock, patch
 
-import desktop_
+from chexsa_engine.desktop import desktop_
 
 
 def test_window_selection():

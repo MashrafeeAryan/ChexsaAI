@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import browser_
+from chexsa_engine.browser import browser_
 
-from observations_ import shown_control_ids, validate_action_group, validate_wait
+from chexsa_engine.observations_ import shown_control_ids, validate_action_group, validate_wait
 
 
 class BrowserActionInputTests(unittest.TestCase):

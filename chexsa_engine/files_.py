@@ -6,12 +6,14 @@ from itertools import islice
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
-from task_metrics_ import time_step
+from chexsa_engine.task_metrics_ import time_step
 import os
 import re
 from tempfile import NamedTemporaryFile
 
-OUTPUT_DIR = Path(__file__).resolve().parent / "output"
+from chexsa_engine import PROJECT_ROOT
+
+OUTPUT_DIR = PROJECT_ROOT / "output"
 
 
 # Save a new file and read it back; existing files are never overwritten.

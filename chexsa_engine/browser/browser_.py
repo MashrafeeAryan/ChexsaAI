@@ -1,6 +1,6 @@
 """Open Chrome and read the current page."""
 
-from task_metrics_ import time_step
+from chexsa_engine.task_metrics_ import time_step
 from contextlib import contextmanager
 
 import json
@@ -11,7 +11,7 @@ from weakref import WeakKeyDictionary
 
 from playwright.sync_api import Error, sync_playwright
 
-from observations_ import control_details, validate_action_group, validate_wait
+from chexsa_engine.observations_ import control_details, validate_action_group, validate_wait
 
 # Remember which Chrome nodes belong to the latest page observation.
 _observations = WeakKeyDictionary()

@@ -14,9 +14,9 @@ from uuid import uuid4
 
 from playwright.sync_api import Error
 
-from browser_ import background_tab
+from chexsa_engine.browser.browser_ import background_tab
 from app_runtime_ import check_cancelled, settings_path
-from task_metrics_ import measure_task, record_outcome
+from chexsa_engine.task_metrics_ import measure_task, record_outcome
 
 
 def watch_name(name):

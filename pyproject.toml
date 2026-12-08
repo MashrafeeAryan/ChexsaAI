@@ -41,26 +41,16 @@ chexsa-app = "app_:main"
 
 [tool.setuptools]
 py-modules = [
-    "agent_",
     "app_",
     "app_runtime_",
-    "background_",
-    "browser_",
     "cli_",
-    "desktop_",
-    "desktop_agent_",
-    "llm_",
     "mcp_server_",
-    "observations_",
-    "task_metrics_",
     "voice_",
-    "visual_",
-    "files_",
 ]
 
-# Include service folders when installing Chexsa.
+# Include the engines, service plugins, and app artwork.
 [tool.setuptools.packages.find]
-include = ["plugins", "plugins.*", "chexsa_assets"]
+include = ["chexsa_engine", "chexsa_engine.*", "plugins", "plugins.*", "chexsa_assets"]
 
 [tool.setuptools.package-data]
 "plugins.gmail" = ["*.md"]

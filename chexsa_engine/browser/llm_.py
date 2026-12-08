@@ -2,14 +2,14 @@
 
 import json
 import os
-from pathlib import Path
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from openai import APIError, OpenAI, RateLimitError
 
-from task_metrics_ import call_model
-from observations_ import (
+from chexsa_engine import PROJECT_ROOT
+from chexsa_engine.task_metrics_ import call_model
+from chexsa_engine.observations_ import (
     compact_history,
     page_context,
     shown_control_ids,
@@ -18,7 +18,7 @@ from observations_ import (
 )
 
 # Find .env beside this file, even if you start Python from another folder.
-load_dotenv(Path(__file__).with_name(".env"))
+load_dotenv(PROJECT_ROOT / ".env")
 _client = None
 
 # Before Chrome is connected, only these actions can run.

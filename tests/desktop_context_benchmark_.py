@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 from tokenizers import Tokenizer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import desktop_agent_ as agent
+from chexsa_engine.desktop import desktop_agent_ as agent
 from test_desktop_agent_ import _response
 
 

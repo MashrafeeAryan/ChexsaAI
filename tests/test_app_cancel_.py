@@ -4,8 +4,8 @@ import unittest
 from threading import Event
 from unittest.mock import Mock, patch
 
-import agent_
-import desktop_agent_
+from chexsa_engine.browser import agent_
+from chexsa_engine.desktop import desktop_agent_
 from plugins.gmail import gmail_agent_
 
 

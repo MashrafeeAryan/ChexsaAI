@@ -8,7 +8,7 @@ from threading import Thread
 from wsgiref.simple_server import make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import background_
+from chexsa_engine.browser import background_
 
 
 PAGES = {

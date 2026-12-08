@@ -14,10 +14,10 @@ from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import agent_
-import browser_
-import llm_
-from observations_ import page_context
+from chexsa_engine.browser import agent_
+from chexsa_engine.browser import browser_
+from chexsa_engine.browser import llm_
+from chexsa_engine.observations_ import page_context
 
 
 def smaller_view(current, previous, request, history):

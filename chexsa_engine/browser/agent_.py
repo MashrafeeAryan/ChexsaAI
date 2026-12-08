@@ -11,7 +11,7 @@ from playwright.sync_api import Error
 
 from plugins.canvas_ import assignment_path, canvas_command, canvas_intent
 
-from browser_ import (
+from chexsa_engine.browser.browser_ import (
     click_node,
     inspect_control,
     list_tabs,
@@ -30,9 +30,9 @@ from browser_ import (
     run_action_group,
     wait_for_page,
 )
-from llm_ import choose_engine, get_reply
-from observations_ import find_page_text, page_outline
-from files_ import write_file
+from chexsa_engine.browser.llm_ import choose_engine, get_reply
+from chexsa_engine.observations_ import find_page_text, page_outline
+from chexsa_engine.files_ import write_file
 from app_runtime_ import (
     check_cancelled,
     delete_browser_checkpoint,
@@ -40,7 +40,7 @@ from app_runtime_ import (
     read_browser_checkpoint,
     save_browser_checkpoint,
 )
-from task_metrics_ import measure_task, record_outcome, time_step
+from chexsa_engine.task_metrics_ import measure_task, record_outcome, time_step
 
 
 def _simple_open_url(request):
@@ -62,7 +62,7 @@ def _simple_open_url(request):
 
 def run_auto_agent(message, state, browser, desktop):
     """Choose an existing engine and keep that engine's objects in its own state."""
-    from desktop_agent_ import run_desktop_agent
+    from chexsa_engine.desktop.desktop_agent_ import run_desktop_agent
 
     with measure_task(state):
         check_cancelled(state)
