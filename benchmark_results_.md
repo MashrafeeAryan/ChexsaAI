@@ -356,3 +356,24 @@ request, and saved a verified Word outline after one model decision. The fixture
 checked the saved text and the destination link. It used a mocked Chrome page,
 Canvas API, and model. A matched live UI run is still needed to compare tokens
 and elapsed time.
+
+## Local recovery after a field redraw
+
+Both policies verified all 20 fixture runs with zero wrong-target clicks,
+duplicate submissions, or repeated field writes. Five paired runs per case
+used the same starting page and scripted model replies. The baseline asks the
+model to replan after a redraw. The local policy checks the new field itself.
+
+| Case | Mean input / output tokens, replan -> local | Model calls, replan -> local | Median local seconds, replan -> local |
+| --- | ---: | ---: | ---: |
+| Profile, stable | 1,236.6 / 103.6 -> 1,236.6 / 103.6 | 2 -> 2 | 0.704 -> 0.865 |
+| Filters, stable | 1,156.0 / 78.2 -> 1,156.0 / 78.2 | 2 -> 2 | 0.715 -> 0.641 |
+| Profile, redraw | 1,889.2 / 172.8 -> 1,248.0 / 103.6 | 3 -> 2 | 0.902 -> 1.012 |
+| Filters, redraw | 1,763.8 / 123.0 -> 1,167.4 / 78.2 | 3 -> 2 | 0.632 -> 0.751 |
+
+Redraw cases used **34.2% fewer text tokens** (19,744 -> 12,986).
+Across all runs, text token use fell **20.7%** (32,616 -> 25,858).
+Counts use a local GPT-OSS tokenizer and include the replanning calls.
+Times cover Chrome and the scripted agent loop. Live inference time and
+reasoning tokens were outside this measurement. Separate guard checks stopped
+on ambiguous changes, cancellation, a second redraw, and an uncertain click.
