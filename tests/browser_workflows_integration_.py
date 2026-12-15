@@ -567,6 +567,47 @@ def check_redraw_guards(page):
     print("PASS: changed, ambiguous, and wider redraws require a fresh decision.")
 
 
+def check_redraw_limits(page):
+    """Check focus-time changes, cancellation, and the one-redraw limit."""
+    for scenario in ("focus", "cancel", "twice"):
+        page.goto(FIXTURE.resolve().as_uri())
+        page.evaluate("""scenario => {
+            window.fixtureMode = 'replace';
+            document.querySelector('#name').addEventListener('input', () => {
+                const email = document.querySelector('#email');
+                if (scenario === 'focus')
+                    email.addEventListener('focus', () => { email.name = 'billing'; }, {once: true});
+                if (scenario === 'twice')
+                    email.addEventListener('input', () => {
+                        const notes = document.querySelector('#notes');
+                        notes.replaceWith(notes.cloneNode(true));
+                    }, {once: true});
+            }, {once: true});
+        }""", scenario)
+        before = browser_.read_page(page)
+        actions = choose_actions(before, CASES["profile"])
+
+        def stop_after_write():
+            if scenario == "cancel" and page.locator("#name").input_value():
+                raise InterruptedError("Stopped before recovery")
+
+        if scenario == "cancel":
+            try:
+                browser_.run_action_group(page, actions, before, stop_after_write)
+            except InterruptedError:
+                pass
+            else:
+                raise AssertionError("Cancelled group continued")
+        else:
+            result = browser_.run_action_group(page, actions, before)
+            assert result["rebound"] == 1 and result["stopped"], result
+            assert len(result["completed"]) == (1 if scenario == "focus" else 2), result
+        assert page.locator("#notes").input_value() == ""
+        assert page.locator("#email").input_value() == (CASES["profile"]["fields"]["Email"] if scenario == "twice" else "")
+        assert page.evaluate("window.submissions") == 0
+    print("PASS: focus changes and cancellation stop local recovery; a second redraw replans.")
+
+
 def check_group_progress(page):
     """Keep completed work on Stop and remember input whose result is unknown."""
     from copy import deepcopy
@@ -971,6 +1012,7 @@ def main():
                 check_scroll(page)
                 check_action_groups(page)
                 check_redraw_guards(page)
+                check_redraw_limits(page)
                 check_group_progress(page)
                 check_unchanged_fields(page)
                 check_masked_value(page)
