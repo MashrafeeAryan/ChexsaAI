@@ -895,6 +895,19 @@ def _same_group_control(before, after):
     }
 
 
+def _group_control_can_act(action, control):
+    """Reject targets whose current state cannot support the planned input."""
+    role = control["role"]
+    states = control["states"]
+    if states.get("disabled"):
+        return False
+    if action == "set_checked":
+        return role in ("checkbox", "switch") and type(states.get("checked")) is bool
+    if action == "type":
+        return not states.get("readonly") and role in ("textbox", "searchbox", "combobox")
+    return True
+
+
 def run_action_group(page, actions, observation, check_cancel=None, on_progress=None):
     """Execute a checked group without asking the model between its actions.
 
@@ -927,17 +940,7 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
 
     for action in actions:
         control = expected[action["backend_node_id"]]
-        invalid_check = action["action"] == "set_checked" and (
-            control["role"] not in ("checkbox", "switch")
-            or type(control["states"].get("checked")) is not bool
-        )
-        if control["states"].get("disabled") or invalid_check or (
-            action["action"] == "type"
-            and (
-                control["states"].get("readonly")
-                or control["role"] not in ("textbox", "searchbox", "combobox")
-            )
-        ):
+        if not _group_control_can_act(action["action"], control):
             result["stopped"] = (
                 "A planned control cannot perform this action. No actions were sent."
             )

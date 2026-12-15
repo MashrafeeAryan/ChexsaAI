@@ -32,6 +32,15 @@ class BrowserActionInputTests(unittest.TestCase):
             self.assertFalse(browser_._same_group_control(original, text_control(**change)))
         self.assertFalse(browser_._same_group_control(original, None))
 
+    def test_group_capability_checks_each_input_kind(self):
+        guard = browser_._group_control_can_act
+        self.assertTrue(guard("type", text_control()))
+        self.assertFalse(guard("type", text_control(role="button")))
+        self.assertFalse(guard("type", text_control(states={"readonly": True})))
+        self.assertFalse(guard("click", text_control(states={"disabled": True})))
+        self.assertFalse(guard("set_checked", text_control(role="checkbox", states={"checked": "mixed"})))
+        self.assertTrue(guard("set_checked", text_control(role="switch", states={"checked": False})))
+
     def test_background_browser_does_not_attach_to_personal_chrome(self):
         """Start a headless Chrome using the specified dedicated folder."""
         with patch.object(browser_, "sync_playwright") as start:
