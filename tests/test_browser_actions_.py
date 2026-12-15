@@ -96,6 +96,20 @@ class BrowserActionInputTests(unittest.TestCase):
         changed_button = {**new, 3: text_control(role="button", name="Publish")}
         self.assertIsNone(find(before, {**current, "controls": changed_button}, 2, 1))
 
+    def test_confirmed_redraw_needs_equal_dom_identity_and_a_stable_written_field(self):
+        scope = {"page_id": 1, "document_id": 2, "url": "https://example.test", "content": "Profile"}
+        old = {1: text_control(name="Name"), 2: text_control()}
+        new = {1: text_control(name="Name", value="Sam"), 4: text_control()}
+        before, after = {**scope, "controls": old}, {**scope, "controls": new}
+        confirm = browser_._confirmed_redraw
+        with patch.object(browser_, "_field_signature", return_value=["profile", "email"]) as read:
+            self.assertEqual(confirm(None, before, after, 2, 1, ["profile", "email"]), 4)
+            self.assertIsNone(confirm(None, before, after, 2, 1, ["profile", "other"]))
+            self.assertIsNone(confirm(None, before, after, 2, 1, None))
+            changed = {**after, "controls": {**new, 1: text_control(name="Changed", value="Sam")}}
+            self.assertIsNone(confirm(None, before, changed, 2, 1, ["profile", "email"]))
+            self.assertEqual(read.call_count, 2)
+
     def test_background_browser_does_not_attach_to_personal_chrome(self):
         """Start a headless Chrome using the specified dedicated folder."""
         with patch.object(browser_, "sync_playwright") as start:

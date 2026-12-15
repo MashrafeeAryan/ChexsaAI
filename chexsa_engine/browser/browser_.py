@@ -976,13 +976,22 @@ def _redrawn_field(before, current, target, last_written):
         return None
     if not _same_group_control(control, new[replacement]):
         return None
-    if any(
-        not _same_group_control(old[node], new[node])
-        for node in old.keys() & new.keys()
-        if node != last_written
-    ):
-        return None
+    for node in old.keys() & new.keys():
+        # Only the just-verified text may differ on a control that stayed put.
+        prior = {**old[node], "value": new[node]["value"]} if node == last_written else old[node]
+        if not _same_group_control(prior, new[node]):
+            return None
     return replacement
+
+
+def _confirmed_redraw(page, before, current, target, last_written, signature):
+    """Require both page structure and real form field identity to agree."""
+    if signature is None:
+        return None
+    replacement = _redrawn_field(before, current, target, last_written)
+    if replacement is not None and _field_signature(page, replacement) == signature:
+        return replacement
+    return None
 
 
 def run_action_group(page, actions, observation, check_cancel=None, on_progress=None):
