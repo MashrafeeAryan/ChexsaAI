@@ -105,6 +105,18 @@ def run_auto_agent(message, state, browser, desktop):
         return run_desktop_agent(message, desktop)
 
 
+def _record_group_history(entry, planned, progress):
+    """Give the next decision actual completed targets and the remaining plan."""
+    completed = progress["completed"]
+    entry["action"]["actions"] = [*completed, *planned[len(completed):]]
+    entry["result"] = {
+        "completed": len(completed),
+        "remaining": progress["remaining"],
+        "stopped": progress["stopped"],
+    }
+    return entry["result"]
+
+
 def _save_checkpoint(task, browser):
     """Keep what was verified or sent, without storing live browser IDs."""
     actions = dict(task.get("saved_progress", {}))
@@ -734,11 +746,7 @@ def _run_browser_task(task, browser, resuming=False):
 
             def remember(progress):
                 """Keep completed counts even if Stop interrupts this group."""
-                entry["result"] = {
-                    "completed": len(progress["completed"]),
-                    "remaining": progress["remaining"],
-                    "stopped": progress["stopped"],
-                }
+                _record_group_history(entry, action["actions"], progress)
                 task["in_flight"] = progress["attempting"]
                 if progress.get("observation") is not None:
                     task["_observation"] = progress["observation"]
@@ -753,11 +761,7 @@ def _run_browser_task(task, browser, resuming=False):
                 remember,
             )
             next_observation = group["observation"]
-            result = {
-                "completed": len(group["completed"]),
-                "remaining": group["remaining"],
-                "stopped": group["stopped"],
-            }
+            result = _record_group_history(entry, action["actions"], group)
             group_error = group["error"]
         elif action["action"] == "wait_for":
             waiting = wait_for_page(

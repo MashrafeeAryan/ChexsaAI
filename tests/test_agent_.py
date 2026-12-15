@@ -731,6 +731,32 @@ class AgentLoopTests(unittest.TestCase):
         self.assertEqual(next_call[2][-1]["result"]["completed"], 1)
         self.assertEqual(next_call[2][-1]["result"]["remaining"], 1)
 
+    def test_group_history_records_fresh_target_without_rewriting_the_plan(self):
+        """The history describes the new ID that the browser actually verified."""
+        planned = [
+            {"action": "type", "backend_node_id": 12, "text": "Hello"},
+            {"action": "type", "backend_node_id": 13, "text": "Example"},
+            {"action": "click", "backend_node_id": 18},
+        ]
+        self.tools["get_reply"].side_effect = [
+            {"action": "batch", "actions": planned},
+            {"action": "reply", "text": "Need another choice"},
+        ]
+        self.tools["run_action_group"].return_value = {
+            "completed": [planned[0], {**planned[1], "backend_node_id": 19}],
+            "remaining": 1,
+            "stopped": "Control changed",
+            "error": None,
+            "observation": self.observation,
+        }
+        agent_.run_agent(
+            "Fill and continue", {"playwright": self.connection, "page": self.page}
+        )
+        history = self.tools["get_reply"].call_args.args[2]
+        self.assertEqual(history[-1]["action"]["actions"][1]["backend_node_id"], 19)
+        self.assertEqual(history[-1]["action"]["actions"][2], planned[2])
+        self.assertEqual(planned[1]["backend_node_id"], 13)
+
     def test_uncertain_group_stops_without_another_model_call(self):
         """Partial progress cannot cause an uncertain final click to be repeated."""
         actions = [{"action": "click", "backend_node_id": 18}]
