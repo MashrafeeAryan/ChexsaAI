@@ -1,5 +1,6 @@
 """Compare browser decisions on local pages. No account or model API is used."""
 
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -89,13 +90,22 @@ def choose_actions(view, case):
     return actions
 
 
-def run_case(page, runtime, name, grouped=False, tokenizer=None, delay=0):
+def run_case(page, runtime, name, grouped=False, tokenizer=None, delay=0, *, redraw=False, replan=False):
     """Run one fixture through the real prompt and executor with scripted model answers."""
     case = CASES[name]
     # The same URL keeps path lengths from biasing the old-versus-new token counts.
     page.goto("about:blank")
     page.set_content(FIXTURE.read_text(encoding="utf-8"))
     page.evaluate("delay => window.delay = delay", delay)
+    if redraw:
+        first, following = list(case["saved"])[:2]
+        page.evaluate("""([first, following]) => {
+            document.getElementById(first).addEventListener('input', () => {
+                const field = document.getElementById(following);
+                field.replaceWith(field.cloneNode(true));
+            }, {once: true});
+        }""", [first, following])
+    page.evaluate("window.fieldWrites = 0; document.addEventListener('input', () => window.fieldWrites++)")
     payloads, replies = [], []
     planned = []
     request = f'Fill {case["fields"]} in {name}, then click {case["button"]}.'
@@ -108,6 +118,10 @@ def run_case(page, runtime, name, grouped=False, tokenizer=None, delay=0):
             planned.extend(choose_actions(payload["page"], case))
         if grouped and not replies:
             action = {"action": "batch", "actions": planned}
+        elif grouped and redraw and not page.evaluate("window.submissions"):
+            completed = payload["previous_actions"][-1]["result"]["completed"]
+            assert completed == 1
+            action = {"action": "batch", "actions": choose_actions(payload["page"], case)[completed:]}
         elif grouped and delay and len(replies) == 1:
             action = {"action": "wait_for", "text": case["evidence"], "timeout": 2}
         elif not grouped and len(replies) < len(planned):
@@ -128,8 +142,10 @@ def run_case(page, runtime, name, grouped=False, tokenizer=None, delay=0):
         "LLM_MODEL": "fixture",
     }
     browser_state = {"playwright": runtime, "page": page}
+    baseline = patch.object(browser_, "_field_signature", return_value=None) if replan else nullcontext()
     started = perf_counter()
     with (
+        baseline,
         patch.dict(os.environ, environment, clear=True),
         patch.object(llm_, "_client", None),
         patch.object(llm_, "OpenAI") as client,
@@ -140,13 +156,18 @@ def run_case(page, runtime, name, grouped=False, tokenizer=None, delay=0):
     assert result == "Fixture verified"
     assert browser_state["last_metrics"]["model_calls"] == len(replies)
     assert len(replies) == (
-        3 if grouped and delay else 2 if grouped else len(planned) + 1
+        3 if grouped and (delay or (redraw and replan)) else 2 if grouped else len(planned) + 1
     )
     assert page.evaluate("window.saved") == case["saved"]
     assert page.evaluate("window.submissions") == 1
     assert page.evaluate("window.wrongClicks") == 0
+    field_writes = page.evaluate("window.fieldWrites")
+    assert field_writes == len(case["fields"])
     metrics = {
         "case": name,
+        "redraw": redraw,
+        "replan": replan,
+        "field_writes": field_writes,
         "verified": True,
         "mode": "grouped" if grouped else "single",
         "model_calls": len(replies),
@@ -963,6 +984,7 @@ def main():
         action="store_true",
         help="For an archived baseline only: reissue the lost original request.",
     )
+    parser.add_argument("--redraw-only", action="store_true", help="Compare local redraw recovery with replanning.")
     parser.add_argument("--quiet", action="store_true", help="Run checks without printing benchmark measurements.")
     args = parser.parse_args()
     if args.legacy_recovery and not args.recovery_only:
@@ -983,6 +1005,20 @@ def main():
         )
         try:
             page = context.new_page()
+            if args.redraw_only:
+                for iteration in range(args.repeat):
+                    for name in ("profile", "filters"):
+                        for redraw in (False, True):
+                            # Alternate the order to avoid always giving one policy a warm browser.
+                            policies = (False, True) if iteration % 2 == 0 else (True, False)
+                            for replan in policies:
+                                stats = run_case(
+                                    page, runtime, name, grouped=True, tokenizer=tokenizer,
+                                    redraw=redraw, replan=replan,
+                                )
+                                if not args.quiet:
+                                    print(json.dumps({"run": iteration + 1, **stats}), flush=True)
+                return
             if args.recovery_only:
                 for iteration in range(args.repeat):
                     for mode in ("normal", "replace", "delayed"):
