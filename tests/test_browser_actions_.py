@@ -81,6 +81,21 @@ class BrowserActionInputTests(unittest.TestCase):
         self.assertNotIn("FIELD_SIGNATURE", prepare["functionDeclaration"])
         self.assertFalse(any(call.args[0].startswith("Input.") for call in session.send.call_args_list))
 
+    def test_redraw_rejects_changed_context_and_other_controls(self):
+        scope = {"page_id": 1, "document_id": 2, "url": "https://example.test", "content": "Profile"}
+        old = {1: text_control(name="Name"), 2: text_control(), 3: text_control(role="button")}
+        new = {1: text_control(name="Name", value="Sam"), 4: text_control(), 3: old[3]}
+        before = {**scope, "controls": old}
+        current = {**scope, "controls": new}
+        find = browser_._redrawn_field
+        self.assertEqual(find(before, current, 2, 1), 4)
+        self.assertIsNone(find(before, current, 3, 1))
+        self.assertIsNone(find(before, {**current, "content": "New instructions"}, 2, 1))
+        other_region = {**new, 4: text_control(ancestors=[5], region_id=5)}
+        self.assertIsNone(find(before, {**current, "controls": other_region}, 2, 1))
+        changed_button = {**new, 3: text_control(role="button", name="Publish")}
+        self.assertIsNone(find(before, {**current, "controls": changed_button}, 2, 1))
+
     def test_background_browser_does_not_attach_to_personal_chrome(self):
         """Start a headless Chrome using the specified dedicated folder."""
         with patch.object(browser_, "sync_playwright") as start:

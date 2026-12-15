@@ -962,6 +962,29 @@ def _group_control_can_act(action, control):
     return True
 
 
+def _redrawn_field(before, current, target, last_written):
+    """Find one replacement in the same form when the rest of the view holds steady."""
+    if not _same_group_page(before, current) or before["content"] != current["content"]:
+        return None
+    old, new = before["controls"], current["controls"]
+    change = _changed_group_node(old, new)
+    if change is None or change[0] != target:
+        return None
+    replacement = change[1]
+    control = old[target]
+    if not control["context"] or not control["context"][0].startswith('form "'):
+        return None
+    if not _same_group_control(control, new[replacement]):
+        return None
+    if any(
+        not _same_group_control(old[node], new[node])
+        for node in old.keys() & new.keys()
+        if node != last_written
+    ):
+        return None
+    return replacement
+
+
 def run_action_group(page, actions, observation, check_cancel=None, on_progress=None):
     """Execute a checked group without asking the model between its actions.
 
