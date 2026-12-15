@@ -41,6 +41,14 @@ class BrowserActionInputTests(unittest.TestCase):
         self.assertFalse(guard("set_checked", text_control(role="checkbox", states={"checked": "mixed"})))
         self.assertTrue(guard("set_checked", text_control(role="switch", states={"checked": False})))
 
+    def test_single_node_redraw_has_exactly_one_removed_and_added_id(self):
+        changed = browser_._changed_group_node
+        old = {1: {}, 2: {}, 3: {}}
+        self.assertEqual(changed(old, {1: {}, 3: {}, 4: {}}), (2, 4))
+        for new in ({1: {}, 2: {}, 3: {}}, {1: {}, 3: {}}, {1: {}, 3: {}, 4: {}, 5: {}},
+                    {1: {}, 5: {}, 6: {}}):
+            self.assertIsNone(changed(old, new))
+
     def test_background_browser_does_not_attach_to_personal_chrome(self):
         """Start a headless Chrome using the specified dedicated folder."""
         with patch.object(browser_, "sync_playwright") as start:

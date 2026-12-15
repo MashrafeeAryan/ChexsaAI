@@ -878,6 +878,15 @@ def type_node(page, backend_node_id, text):
                 pass
 
 
+def _changed_group_node(before, after):
+    """A routine single-field redraw drops one ID and adds one new ID."""
+    removed = before.keys() - after.keys()
+    added = after.keys() - before.keys()
+    if len(removed) != 1 or len(added) != 1:
+        return None
+    return next(iter(removed)), next(iter(added))
+
+
 def _same_group_page(before, after):
     """Keep group actions in the same tab, document, and URL."""
     return all(before[key] == after[key] for key in ("page_id", "document_id", "url"))
