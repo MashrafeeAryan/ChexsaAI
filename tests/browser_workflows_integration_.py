@@ -537,6 +537,36 @@ def check_action_groups(page):
     )
 
 
+def check_redraw_guards(page):
+    """Require a new model decision when the redraw changes meaningful details."""
+    scripts = {
+        "different id": "next.id = 'other-email'",
+        "different field name": "next.name = 'billing'",
+        "different value": "next.value = 'external@example.test'",
+        "duplicate id": "const copy = next.cloneNode(); copy.hidden = true; next.after(copy)",
+        "new instructions": "document.querySelector('#status').textContent = 'Choose a new account'",
+        "another target also replaced": "const notes = document.querySelector('#notes'); notes.replaceWith(notes.cloneNode(true))",
+        "new submit button": "const save = document.querySelector('#profile button'); save.replaceWith(save.cloneNode(true))",
+    }
+    for label, script in scripts.items():
+        page.goto(FIXTURE.resolve().as_uri())
+        page.evaluate("""script => {
+            document.querySelector('#name').addEventListener('input', () => {
+                const old = document.querySelector('#email');
+                const next = old.cloneNode(true);
+                old.replaceWith(next);
+                Function('next', script)(next);
+            }, {once: true});
+        }""", script)
+        before = browser_.read_page(page)
+        actions = choose_actions(before, CASES["profile"])
+        result = browser_.run_action_group(page, actions, before)
+        assert len(result["completed"]) == 1 and result["stopped"] and not result["rebound"], label
+        assert page.evaluate("window.submissions") == 0, label
+        assert page.evaluate("window.wrongClicks") == 0, label
+    print("PASS: changed, ambiguous, and wider redraws require a fresh decision.")
+
+
 def check_group_progress(page):
     """Keep completed work on Stop and remember input whose result is unknown."""
     from copy import deepcopy
@@ -940,6 +970,7 @@ def main():
                 check_checkbox(page)
                 check_scroll(page)
                 check_action_groups(page)
+                check_redraw_guards(page)
                 check_group_progress(page)
                 check_unchanged_fields(page)
                 check_masked_value(page)
