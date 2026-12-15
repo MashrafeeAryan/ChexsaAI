@@ -741,6 +741,46 @@ def set_checked(page, reading, target, checked):
     return after
 
 
+# Only ordinary fields with a unique ID inside a named native form qualify.
+_FIELD_SIGNATURE = """function(field) {
+    const form = field.form;
+    if (!field.isConnected || field.ownerDocument.defaultView !== window.top ||
+        field.getRootNode() !== field.ownerDocument ||
+        !form || form !== field.closest('form') || !form.id || !field.id)
+        return null;
+    if (field.tagName !== 'TEXTAREA' &&
+        !(field.tagName === 'INPUT' && ['text', 'email', 'url', 'tel', 'search'].includes(field.type)))
+        return null;
+    const unique = element => element.ownerDocument.querySelectorAll(
+        '#' + CSS.escape(element.id)
+    ).length === 1;
+    if (!unique(form) || !unique(field)) return null;
+    return [form.id, field.id, field.tagName, field.type, field.name, field.autocomplete,
+            form.action, form.method, form.target, field.value];
+}"""
+
+
+def _field_signature(page, target):
+    """Read stable local field clues, such as form profile and input email."""
+    try:
+        session, target = resolve_node(page, target)
+        handle = session.send("DOM.resolveNode", {"backendNodeId": target})["object"]["objectId"]
+        try:
+            reply = session.send("Runtime.callFunctionOn", {
+                "objectId": handle,
+                "functionDeclaration": "function() { return (" + _FIELD_SIGNATURE + ")(this); }",
+                "returnByValue": True,
+            })
+            if not reply.get("exceptionDetails"):
+                return reply.get("result", {}).get("value")
+        finally:
+            session.send("Runtime.releaseObject", {"objectId": handle})
+    except (Error, RuntimeError, KeyError):
+        # A missing clue makes this redraw ineligible. The group can still stop normally.
+        return None
+    return None
+
+
 # Replace a text field's contents, then check that the exact field kept the text.
 @time_step("action")
 def type_node(page, backend_node_id, text):

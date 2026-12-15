@@ -49,6 +49,18 @@ class BrowserActionInputTests(unittest.TestCase):
                     {1: {}, 5: {}, 6: {}}):
             self.assertIsNone(changed(old, new))
 
+    def test_live_field_signature_releases_its_chrome_handle(self):
+        from unittest.mock import Mock
+
+        session = Mock()
+        signature = ["profile", "email", "INPUT", "email", "", "", "https://example.test", "get", "", ""]
+        session.send.side_effect = [
+            {"object": {"objectId": "field"}}, {"result": {"value": signature}}, {},
+        ]
+        with patch.object(browser_, "resolve_node", return_value=(session, 2)):
+            self.assertEqual(browser_._field_signature(None, 2), signature)
+        session.send.assert_called_with("Runtime.releaseObject", {"objectId": "field"})
+
     def test_background_browser_does_not_attach_to_personal_chrome(self):
         """Start a headless Chrome using the specified dedicated folder."""
         with patch.object(browser_, "sync_playwright") as start:
