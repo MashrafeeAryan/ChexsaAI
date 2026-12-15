@@ -878,6 +878,11 @@ def type_node(page, backend_node_id, text):
                 pass
 
 
+def _same_group_page(before, after):
+    """Keep group actions in the same tab, document, and URL."""
+    return all(before[key] == after[key] for key in ("page_id", "document_id", "url"))
+
+
 def run_action_group(page, actions, observation, check_cancel=None, on_progress=None):
     """Execute a checked group without asking the model between its actions.
 
@@ -928,10 +933,7 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
 
     def assumptions_hold():
         """Stop on navigation, new controls, or changes to any planned target."""
-        if any(
-            current[key] != observation[key]
-            for key in ("page_id", "document_id", "url")
-        ):
+        if not _same_group_page(observation, current):
             return False
         if current["controls"].keys() != observation["controls"].keys():
             return False

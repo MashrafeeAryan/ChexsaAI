@@ -10,6 +10,12 @@ from chexsa_engine.observations_ import shown_control_ids, validate_action_group
 
 
 class BrowserActionInputTests(unittest.TestCase):
+    def test_group_scope_rejects_each_kind_of_navigation(self):
+        before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
+        self.assertTrue(browser_._same_group_page(before, before.copy()))
+        for key in before:
+            self.assertFalse(browser_._same_group_page(before, {**before, key: None}))
+
     def test_background_browser_does_not_attach_to_personal_chrome(self):
         """Start a headless Chrome using the specified dedicated folder."""
         with patch.object(browser_, "sync_playwright") as start:
