@@ -9,12 +9,28 @@ from chexsa_engine.browser import browser_
 from chexsa_engine.observations_ import shown_control_ids, validate_action_group, validate_wait
 
 
+def text_control(**values):
+    """Make one readable text field for group guard tests."""
+    return {
+        "role": "textbox", "name": "Email", "context": ['form "Profile"'],
+        "region_id": 3, "ancestors": [3, 2], "value": "", "states": {}, **values,
+    }
+
+
 class BrowserActionInputTests(unittest.TestCase):
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))
         for key in before:
             self.assertFalse(browser_._same_group_page(before, {**before, key: None}))
+
+    def test_group_control_ignores_focus_but_checks_region_state_and_value(self):
+        original = text_control()
+        self.assertTrue(browser_._same_group_control(original, text_control(states={"focused": True})))
+        for change in ({"region_id": 8}, {"ancestors": [8, 2]}, {"states": {"readonly": True}},
+                       {"value": "already entered"}, {"name": "Other"}, {"role": "combobox"}):
+            self.assertFalse(browser_._same_group_control(original, text_control(**change)))
+        self.assertFalse(browser_._same_group_control(original, None))
 
     def test_background_browser_does_not_attach_to_personal_chrome(self):
         """Start a headless Chrome using the specified dedicated folder."""

@@ -883,6 +883,18 @@ def _same_group_page(before, after):
     return all(before[key] == after[key] for key in ("page_id", "document_id", "url"))
 
 
+def _same_group_control(before, after):
+    """Compare identity clues and state while allowing normal focus movement."""
+    if before is None or after is None:
+        return False
+    for key in ("role", "name", "context", "region_id", "ancestors", "value"):
+        if before[key] != after[key]:
+            return False
+    return {key: value for key, value in before["states"].items() if key != "focused"} == {
+        key: value for key, value in after["states"].items() if key != "focused"
+    }
+
+
 def run_action_group(page, actions, observation, check_cancel=None, on_progress=None):
     """Execute a checked group without asking the model between its actions.
 
@@ -937,23 +949,10 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
             return False
         if current["controls"].keys() != observation["controls"].keys():
             return False
-        for node, before in expected.items():
-            after = current["controls"].get(node)
-            if after is None or before is None:
-                return False
-            for key in ("role", "name", "context", "ancestors", "value"):
-                if before[key] != after[key]:
-                    return False
-            # Focus naturally moves while typing. Other state changes need a new decision.
-            if {
-                key: value
-                for key, value in before["states"].items()
-                if key != "focused"
-            } != {
-                key: value for key, value in after["states"].items() if key != "focused"
-            }:
-                return False
-        return True
+        return all(
+            _same_group_control(before, current["controls"].get(node))
+            for node, before in expected.items()
+        )
 
     for action in actions:
         if check_cancel:
