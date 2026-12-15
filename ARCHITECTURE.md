@@ -36,6 +36,15 @@ See the [file guide](file_use.md) for where to start reading each engine.
 
 ## Browser efficiency
 
+If a checked batch fills an ordinary field and the page redraws the next field,
+Chexsa can recover once without calling the model. For example, if typing Name
+recreates Email, Chexsa uses the fresh Email node only when its field identity,
+form, state, and value still match. The completed Name write stays in history.
+
+A replaced button, new dialog, changed page, or second redraw ends the group.
+The next decision sees the verified work and a fresh page. An input with an
+uncertain outcome is handled as inspection only.
+
 - **Checked groups:** one model decision can request up to five independent actions. Typing can be followed by one final click.
 - **Fresh targets:** all IDs must have been shown to the model. Each action still uses Chrome's exact node and a fresh reading.
 - **Stop on changes:** navigation, added or removed controls, or changes to planned targets stop the remaining actions. Reordering the same nodes is allowed.
