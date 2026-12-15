@@ -1000,6 +1000,7 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
     Input: observed type actions, with an optional click at the end.
     Output: completed actions, a stop/error reason, and a fresh local observation.
     A completed click means input was sent; the page must still prove its outcome.
+    After a verified write, one pending text field may get a fresh ID.
     on_progress can save partial work before input and after each local check.
     """
     validate_action_group(actions, observation["controls"])
@@ -1013,8 +1014,12 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
         for action in actions
     }
     current = read_page(page)
+    group_nodes = set(observation["controls"])
+    preceding = None
+    signature = None
     result = {
         "completed": [],
+        "rebound": 0,
         "remaining": len(actions),
         "stopped": None,
         "error": None,
@@ -1036,23 +1041,52 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
         """Stop on navigation, new controls, or changes to any planned target."""
         if not _same_group_page(observation, current):
             return False
-        if current["controls"].keys() != observation["controls"].keys():
+        if current["controls"].keys() != group_nodes:
             return False
         return all(
             _same_group_control(before, current["controls"].get(node))
             for node, before in expected.items()
         )
 
-    for action in actions:
+    for index, planned in enumerate(actions):
         if check_cancel:
             check_cancel()
-        if not assumptions_hold():
-            result["stopped"] = (
-                "The page or planned controls changed. Choose again from the fresh reading."
-            )
-            break
-
+        action = planned
         node = action["backend_node_id"]
+        expected_field = None
+        if not assumptions_hold():
+            replacement = None
+            if preceding is not None and action["action"] == "type" and not result["rebound"]:
+                before_write, last_written = preceding
+                replacement = _confirmed_redraw(
+                    page, before_write, current, node, last_written, signature,
+                )
+                if replacement is not None:
+                    group_nodes.remove(node)
+                    group_nodes.add(replacement)
+                    expected[replacement] = expected.pop(node)
+            if replacement is None or not assumptions_hold():
+                result["stopped"] = (
+                    "The page or planned controls changed. Choose again from the fresh reading."
+                )
+                break
+            # Keep the original plan untouched. Input and progress use the fresh ID.
+            action = {**planned, "backend_node_id": replacement}
+            node = replacement
+            expected_field = signature
+            result["rebound"] = 1
+
+        signature = None
+        following = actions[index + 1:index + 2]
+        if (
+            not result["rebound"] and action["action"] == "type"
+            and following and following[0]["action"] == "type"
+        ):
+            signature = _field_signature(page, following[0]["backend_node_id"])
+        if check_cancel:
+            check_cancel()
+        before_write = current
+        preceding = None
         # Check every remaining target's state before the first write too.
         if any(
             control["states"].get("disabled")
@@ -1070,7 +1104,10 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
         try:
             checked_reading = None
             if action["action"] == "type":
-                type_node(page, node, action["text"])
+                if expected_field is None:
+                    type_node(page, node, action["text"])
+                else:
+                    type_node(page, node, action["text"], expected_field=expected_field)
             elif action["action"] == "set_checked":
                 checked_reading = set_checked(page, current, node, action["checked"])
             else:
@@ -1088,6 +1125,7 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
                     )
                     break
                 expected[node] = entered
+                preceding = before_write, node
             elif action["action"] == "set_checked":
                 expected[node] = current["controls"][node]
             result["attempting"] = None

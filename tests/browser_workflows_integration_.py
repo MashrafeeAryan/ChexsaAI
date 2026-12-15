@@ -441,11 +441,14 @@ def check_action_groups(page):
         before = browser_.read_page(page)
         actions = choose_actions(before, case)
         result = browser_.run_action_group(page, actions, before)
-        if mode in ("normal", "reorder"):
+        if mode in ("normal", "reorder", "replace"):
             assert len(result["completed"]) == 4, result
             assert result["remaining"] == 0 and not result["error"]
             assert page.evaluate("window.submissions") == 1
             assert page.evaluate("window.saved") == case["saved"]
+            if mode == "replace":
+                assert result["rebound"] == 1
+                assert result["completed"][1]["backend_node_id"] != actions[1]["backend_node_id"]
         elif mode == "navigate":
             # Navigation may interrupt the first field's readback. Never call it verified.
             assert len(result["completed"]) <= 1, result
