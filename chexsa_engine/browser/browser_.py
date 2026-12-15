@@ -783,7 +783,7 @@ def _field_signature(page, target):
 
 # Replace a text field's contents, then check that the exact field kept the text.
 @time_step("action")
-def type_node(page, backend_node_id, text):
+def type_node(page, backend_node_id, text, *, expected_field=None):
     if not isinstance(text, str):
         raise RuntimeError("Typing requires text.")
 
@@ -803,10 +803,14 @@ def type_node(page, backend_node_id, text):
                 "objectId": node,
                 "returnByValue": True,
                 "arguments": [
-                    {"value": text.replace("\r\n", "\n").replace("\r", "\n")}
+                    {"value": text.replace("\r\n", "\n").replace("\r", "\n")},
+                    {"value": expected_field},
                 ],
-                "functionDeclaration": """function(text) {
+                "functionDeclaration": """function(text, expectedField) {
+                const matchesField = () => expectedField === null ||
+                    JSON.stringify((FIELD_SIGNATURE)(this)) === JSON.stringify(expectedField);
                 if (!this.isConnected) return "The text field was removed.";
+                if (!matchesField()) return "The replacement field changed.";
                 const plainInput = this.tagName === 'INPUT' &&
                     ['text', 'search', 'email', 'url', 'tel', 'password'].includes(this.type);
                 if (!plainInput && this.tagName !== 'TEXTAREA' && !this.isContentEditable)
@@ -827,6 +831,7 @@ def type_node(page, backend_node_id, text):
                 while (active && active.shadowRoot && active.shadowRoot.activeElement)
                     active = active.shadowRoot.activeElement;
                 if (!this.isConnected || active !== this) return "Could not focus this text field.";
+                if (!matchesField()) return "The replacement field changed on focus.";
                 // Select the old text so the new text replaces it instead of being appended.
                 if (this.isContentEditable) {
                     const range = this.ownerDocument.createRange();
@@ -838,7 +843,7 @@ def type_node(page, backend_node_id, text):
                     this.select();
                 }
                 return null;
-            }""",
+            }""".replace("FIELD_SIGNATURE", _FIELD_SIGNATURE),
             },
         )
         if response.get("exceptionDetails") or "value" not in response.get(

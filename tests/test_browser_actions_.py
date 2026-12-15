@@ -61,6 +61,26 @@ class BrowserActionInputTests(unittest.TestCase):
             self.assertEqual(browser_._field_signature(None, 2), signature)
         session.send.assert_called_with("Runtime.releaseObject", {"objectId": "field"})
 
+    def test_rebound_type_checks_identity_before_input(self):
+        from unittest.mock import Mock
+
+        session = Mock()
+        session.send.side_effect = [
+            {}, {"object": {"objectId": "field"}},
+            {"result": {"value": "The replacement field changed on focus."}}, {},
+        ]
+        signature = ["profile", "email"]
+        with (
+            patch.object(browser_, "resolve_node", return_value=(session, 2)),
+            patch.object(browser_, "_verify_label"),
+            self.assertRaisesRegex(RuntimeError, "changed on focus"),
+        ):
+            browser_.type_node(None, 2, "example", expected_field=signature)
+        prepare = session.send.call_args_list[2].args[1]
+        self.assertEqual(prepare["arguments"][-1], {"value": signature})
+        self.assertNotIn("FIELD_SIGNATURE", prepare["functionDeclaration"])
+        self.assertFalse(any(call.args[0].startswith("Input.") for call in session.send.call_args_list))
+
     def test_background_browser_does_not_attach_to_personal_chrome(self):
         """Start a headless Chrome using the specified dedicated folder."""
         with patch.object(browser_, "sync_playwright") as start:
