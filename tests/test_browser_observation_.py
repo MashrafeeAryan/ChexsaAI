@@ -156,6 +156,21 @@ class BrowserObservationTests(unittest.TestCase):
         view = observations_.page_context(after, before, "Continue", [])
         self.assertTrue(view["elements"].startswith('[113] textbox "Subject"'))
 
+    def test_remounted_text_ignores_same_content_and_keeps_new_copies(self):
+        before = browser_.read_page(self.page)
+        before["text_nodes"] = {1: "Waiting", 2: "Shared", 3: "One"}
+        after = {**before, "text_nodes": {4: "Ready", 5: "Shared", 6: "Shared", 7: "Two"}}
+
+        changes = observations_.get_changes(before, after)
+        self.assertEqual(changes["added_text"], ["Ready", "Shared", "Two"])
+        self.assertEqual(changes["removed_text"], ["Waiting", "One"])
+
+        new_document = {**after, "document_id": 99}
+        self.assertEqual(
+            observations_.get_changes(before, new_document)["added_text"],
+            ["Ready", "Shared", "Shared", "Two"],
+        )
+
     def test_reordering_existing_nodes_does_not_create_changes(self):
         "Checks that moving the same controls around does not make them look new."
         before = browser_.read_page(self.page)
