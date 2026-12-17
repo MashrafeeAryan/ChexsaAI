@@ -189,6 +189,19 @@ class BrowserObservationTests(unittest.TestCase):
         self.assertTrue(view["elements"].startswith('[113] textbox "Subject"'))
         self.assertNotIn("[16]", view["elements"])
 
+    def test_repeated_text_search_keeps_latest_copy_and_distinct_evidence(self):
+        action = {"action": "find_text", "query": "receipt"}
+        result = {"source": "https://example.test/inbox", "matches": ["receipt one"]}
+        duplicate = {"action": {**action, "offset": 0}, "result": result}
+        next_page = {"action": {**action, "offset": 12}, "result": result}
+        other_site = {"action": action, "result": {**result, "source": "https://example.test/archive"}}
+        updated = {"action": action, "result": {**result, "matches": ["receipt two"]}}
+        history = [{"action": action, "result": result}, next_page, other_site, duplicate, updated]
+
+        compact = observations_.compact_history("Find receipts", history)
+        self.assertEqual(compact, [next_page, other_site, duplicate, updated])
+        self.assertEqual(len(history), 5)
+
     def test_reordering_existing_nodes_does_not_create_changes(self):
         "Checks that moving the same controls around does not make them look new."
         before = browser_.read_page(self.page)

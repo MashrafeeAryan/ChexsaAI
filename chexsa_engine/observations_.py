@@ -220,15 +220,23 @@ def compact_history(request, history):
         return summary
 
     compact = []
-    for index, entry in enumerate(history):
+    seen_searches = set()
+    for index in range(len(history) - 1, -1, -1):
+        entry = history[index]
         action = entry["action"]
         # Old searches and menus help discovery, but they contain no completed work.
         if index < len(history) - 1 and action.get("action") in (
             "discover", "find_elements", "inspect_region", "list_tabs",
         ):
             continue
+        result = entry["result"]
+        if action.get("action") == "find_text" and isinstance(result, dict) and result.get("source"):
+            # Search the same page again and keep one copy of identical evidence.
+            key = (action["query"], action.get("offset", 0), json.dumps(result, sort_keys=True))
+            if key in seen_searches:
+                continue
+            seen_searches.add(key)
         summary = {**entry, "action": summarize(action)}
-        action, result = entry["action"], entry["result"]
         if action.get("action") == "batch" and isinstance(result, dict):
             completed = result.get("completed")
             if type(completed) is int and 0 <= completed < len(action["actions"]):
@@ -243,7 +251,7 @@ def compact_history(request, history):
                 if generated:
                     summary["remaining_generated"] = generated
         compact.append(summary)
-    return compact
+    return list(reversed(compact))
 
 
 
