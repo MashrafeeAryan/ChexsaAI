@@ -113,6 +113,15 @@ def validate_wait(action, shown_ids):
 
 
 # Find added, removed, and changed nodes; a new document starts a fresh view.
+def _control_changed(before, after):
+    """Keep real control changes and leave focus to the working-view ranking."""
+    if before == after:
+        return False
+    before_state = {name: value for name, value in before["states"].items() if name != "focused"}
+    after_state = {name: value for name, value in after["states"].items() if name != "focused"}
+    return {**before, "states": before_state} != {**after, "states": after_state}
+
+
 def get_changes(previous, current):
     same_page = (
         previous is not None
@@ -140,7 +149,9 @@ def get_changes(previous, current):
     return {
         "full": False,
         "added": [node for node in after if node not in before],
-        "updated": [node for node in after if node in before and after[node] != before[node]],
+        "updated": [
+            node for node in after if node in before and _control_changed(before[node], after[node])
+        ],
         "removed": [node for node in before if node not in after],
         "added_text": [text for node, text in new_text.items() if old_text.get(node) != text],
         "removed_text": [text for node, text in old_text.items() if new_text.get(node) != text],

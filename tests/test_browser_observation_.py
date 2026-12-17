@@ -145,6 +145,17 @@ class BrowserObservationTests(unittest.TestCase):
         self.assertEqual(browser_._observations[self.page]["nodes"], set())
 
 
+    def test_focus_moves_the_view_without_creating_control_changes(self):
+        self.nodes[8]["properties"] = [{"name": "focused", "value": {"value": True}}]
+        before = browser_.read_page(self.page)
+        self.nodes[8]["properties"] = []
+        self.nodes[12]["properties"] = [{"name": "focused", "value": {"value": True}}]
+        after = browser_.read_page(self.page)
+
+        self.assertEqual(observations_.get_changes(before, after)["updated"], [])
+        view = observations_.page_context(after, before, "Continue", [])
+        self.assertTrue(view["elements"].startswith('[113] textbox "Subject"'))
+
     def test_reordering_existing_nodes_does_not_create_changes(self):
         "Checks that moving the same controls around does not make them look new."
         before = browser_.read_page(self.page)
