@@ -347,6 +347,12 @@ def page_context(current, previous, request, history):
         if control["states"].get("focused")
     ]
     recent = last_action.get("backend_node_id")
+    if last_action.get("action") == "batch":
+        # A partial batch only grants context for actions that actually ran.
+        result = history[-1]["result"]
+        completed = result.get("completed", 0) if isinstance(result, dict) else 0
+        if completed > 0:
+            recent = last_action["actions"][completed - 1]["backend_node_id"]
     anchor = controls.get(focused[0]) if focused else controls.get(recent)
 
     if anchor is None:
@@ -384,9 +390,9 @@ def page_context(current, previous, request, history):
     # Keep complete entries, never cut a control's description halfway through.
     selected = list(
         dict.fromkeys(
-            changed
-            + focused
+            focused
             + ([recent] if recent in controls else [])
+            + changed
             + regional
             + relevant
         )

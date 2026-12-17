@@ -171,6 +171,24 @@ class BrowserObservationTests(unittest.TestCase):
             ["Ready", "Shared", "Shared", "Two"],
         )
 
+    def test_partial_batch_keeps_the_recent_control_through_busy_updates(self):
+        before = browser_.read_page(self.page)
+        extras = {
+            node: {**before["controls"][16], "line": f'[{node}] button "Other"'}
+            for node in range(200, 245)
+        }
+        after = {**before, "controls": {**extras, **before["controls"]}}
+        history = [{
+            "action": {"action": "batch", "actions": [
+                {"action": "type", "backend_node_id": 113, "text": "Ready"},
+                {"action": "click", "backend_node_id": 16},
+            ]},
+            "result": {"completed": 1},
+        }]
+        view = observations_.page_context(after, before, "Continue", history)
+        self.assertTrue(view["elements"].startswith('[113] textbox "Subject"'))
+        self.assertNotIn("[16]", view["elements"])
+
     def test_reordering_existing_nodes_does_not_create_changes(self):
         "Checks that moving the same controls around does not make them look new."
         before = browser_.read_page(self.page)
