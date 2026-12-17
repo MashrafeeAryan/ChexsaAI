@@ -1201,7 +1201,9 @@ class AgentModelPayloadTests(unittest.TestCase):
             messages = client.return_value.chat.completions.create.call_args.kwargs[
                 "messages"
             ]
-        payload = json.loads(messages[-1]["content"])
+        payload_text = messages[-1]["content"]
+        payload = json.loads(payload_text)
+        self.assertEqual(payload_text, json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
         self.assertEqual(payload["request"], "Original request")
         self.assertEqual(payload["previous_actions"], history)
         self.assertNotIn("content", payload["page"])

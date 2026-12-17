@@ -207,7 +207,8 @@ def get_reply(message, observation=None, history=None, previous=None):
             view["elements"] + "\n" + view.get("search", {}).get("elements", "")
         )
         visible_targets = shown_control_ids(descriptions, browser=True)
-    user_message = json.dumps(user_message, ensure_ascii=False)
+    # JSON whitespace around separators adds no information.
+    user_message = json.dumps(user_message, ensure_ascii=False, separators=(",", ":"))
 
     try:
         response = call_model(
