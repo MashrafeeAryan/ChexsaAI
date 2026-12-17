@@ -411,6 +411,15 @@ def page_context(current, previous, request, history):
 
     selected = selected[:40]
     visible_ids = set(selected)
+    search = None
+
+    # Search the fresh reading and count those results as visible too.
+    if last_action.get("action") == "find_elements":
+        search = find_elements(current, last_action["query"], last_action.get("offset", 0))
+    elif last_action.get("action") == "inspect_region":
+        search = inspect_region(current, last_action["backend_node_id"], last_action.get("offset", 0))
+    if search is not None:
+        visible_ids.update(shown_control_ids(search["elements"], browser=True))
 
     view = {
         "url": current["url"],
@@ -418,7 +427,7 @@ def page_context(current, previous, request, history):
         "mode": "full" if changes["full"] else "changes",
         "elements": "\n".join(describe_control(controls[node]) for node in selected),
         "control_count": len(controls),
-        "omitted_controls": len(controls) - len(selected),
+        "omitted_controls": len(controls) - len(visible_ids),
         "changes": {
             "added_ids": [node for node in changes["added"] if node in visible_ids],
             "updated_ids": [node for node in changes["updated"] if node in visible_ids],
@@ -434,14 +443,6 @@ def page_context(current, previous, request, history):
         },
     }
 
-    if last_action.get("action") == "find_elements":
-        # Search fresh local data, rather than replaying IDs from an older page.
-        view["search"] = find_elements(
-            current, last_action["query"], last_action.get("offset", 0)
-        )
-
-    if last_action.get("action") == "inspect_region":
-        view["search"] = inspect_region(
-            current, last_action["backend_node_id"], last_action.get("offset", 0)
-        )
+    if search is not None:
+        view["search"] = search
     return view

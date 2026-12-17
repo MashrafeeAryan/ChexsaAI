@@ -202,6 +202,23 @@ class BrowserObservationTests(unittest.TestCase):
         self.assertEqual(compact, [next_page, other_site, duplicate, updated])
         self.assertEqual(len(history), 5)
 
+    def test_recent_search_results_count_as_visible_changes(self):
+        before = browser_.read_page(self.page)
+        extras = {
+            node: {**before["controls"][16], "line": f'[{node}] button "Other"'}
+            for node in range(200, 242)
+        }
+        extras[241]["line"] = '[241] button "Unique"'
+        after = {**before, "controls": {**extras, **before["controls"]}}
+        history = [{"action": {"action": "find_elements", "query": "Unique"}}]
+
+        view = observations_.page_context(after, before, "Continue", history)
+        self.assertNotIn("[241]", view["elements"])
+        self.assertIn("[241]", view["search"]["elements"])
+        self.assertIn(241, view["changes"]["added_ids"])
+        self.assertEqual(view["changes"]["omitted_changes"]["controls"], 1)
+        self.assertEqual(view["omitted_controls"], 4)
+
     def test_reordering_existing_nodes_does_not_create_changes(self):
         "Checks that moving the same controls around does not make them look new."
         before = browser_.read_page(self.page)
