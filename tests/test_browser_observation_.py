@@ -219,6 +219,15 @@ class BrowserObservationTests(unittest.TestCase):
         self.assertEqual(view["changes"]["omitted_changes"]["controls"], 1)
         self.assertEqual(view["omitted_controls"], 4)
 
+    def test_text_redraw_preserves_updates_to_existing_status_nodes(self):
+        before = browser_.read_page(self.page)
+        before["text_nodes"] = {1: "Waiting", 2: "Ready"}
+        after = {**before, "text_nodes": {1: "Ready", 3: "Waiting"}}
+
+        changes = observations_.get_changes(before, after)
+        self.assertIn("Ready", changes["added_text"])
+        self.assertIn("Waiting", changes["removed_text"])
+
     def test_reordering_existing_nodes_does_not_create_changes(self):
         "Checks that moving the same controls around does not make them look new."
         before = browser_.read_page(self.page)

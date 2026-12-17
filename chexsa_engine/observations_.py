@@ -125,24 +125,24 @@ def _control_changed(before, after):
 
 def _text_changes(before, after):
     """Cancel out identical text recreated under new DOM IDs."""
-    added = [text for node, text in after.items() if before.get(node) != text]
-    removed = [text for node, text in before.items() if after.get(node) != text]
-    shared = Counter(added) & Counter(removed)
-    if not shared:
-        return added, removed
+    added_ids = after.keys() - before.keys()
+    removed_ids = before.keys() - after.keys()
+    shared = Counter(after[node] for node in added_ids) & Counter(before[node] for node in removed_ids)
 
-    def without_shared(texts):
+    def changes(current, previous):
         remaining = shared.copy()
         kept = []
-        for text in texts:
-            if remaining[text]:
+        for node, text in current.items():
+            if previous.get(node) == text:
+                continue
+            if node not in previous and remaining[text]:
                 remaining[text] -= 1
             else:
                 kept.append(text)
         return kept
 
-    # Match each copy once so an extra instance still counts as new.
-    return without_shared(added), without_shared(removed)
+    # Real changes to a status node still count, even if another row showed that text.
+    return changes(after, before), changes(before, after)
 
 
 def get_changes(previous, current):
