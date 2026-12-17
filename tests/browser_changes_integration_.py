@@ -40,7 +40,9 @@ def main():
             action = {"action": "type", "backend_node_id": int(match.group(1)), "text": "Hello"}
         elif history[-1]["action"]["action"] == "type":
             assert view["mode"] == "changes"
-            assert not view.get("changes", {}).get("added_text"), "Unchanged text was marked as new"
+            changes = view.get("changes", {})
+            assert not changes.get("added_text"), "Redrawn text was marked as new"
+            assert not changes.get("removed_text"), "Redrawn text was marked as removed"
             assert len(view.get("changes", {}).get("updated_ids", [])) <= 2
             match = re.search(r'^\[(\d+)\] button "Continue"', view["elements"], re.M)
             action = {"action": "click", "backend_node_id": int(match.group(1))}
@@ -69,7 +71,16 @@ def main():
             page.set_content('<title>Large inbox fixture</title><main aria-label="Inbox">' + buttons + """</main>
 <div id="form" role="dialog" aria-label="New Message"><label>Subject<input id="subject" value="old"></label>
 <button onclick="window.saved=document.querySelector('#subject').value;document.querySelector('#form').remove();document.querySelector('#status').textContent='Ready'">Continue</button></div>
-<p id="status">Waiting</p><script>window.saved='';window.archived=-1;</script>""")
+<p id="status">Waiting</p>
+<section id="summary"><p>Today's messages</p><p>No items selected</p></section>
+<script>
+    window.saved = '';
+    window.archived = -1;
+    document.querySelector('#subject').addEventListener('input', () => {
+        const summary = document.querySelector('#summary');
+        summary.replaceWith(summary.cloneNode(true));
+    });
+</script>""")
             environment = {"LLM_API_KEY": "fake-key", "LLM_BASE_URL": "https://example.invalid/v1", "LLM_MODEL": "fake-model"}
             with patch.dict(os.environ, environment, clear=True), patch.object(llm_, "_client", None), patch.object(llm_, "OpenAI") as client, patch.object(agent_, "get_reply", side_effect=traced):
                 client.return_value.chat.completions.create.side_effect = choose
