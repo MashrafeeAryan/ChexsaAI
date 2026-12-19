@@ -94,6 +94,10 @@ def _open_handoff_export(task, state, desktop, program, requested_app):
     if not source:
         return None
 
+    if not matches_file_receipt(path, digest):
+        record_outcome("partial")
+        return "The saved document changed before the Windows handoff. Check the file before opening it."
+
     desktop["recent_files"] = [path]
     desktop["_cancel"] = state.get("_cancel")
     state["engine"] = "desktop"
@@ -102,6 +106,8 @@ def _open_handoff_export(task, state, desktop, program, requested_app):
     except InterruptedError:
         raise
     except Exception:
+        if not matches_file_receipt(path, digest):
+            desktop.pop("recent_files", None)
         record_outcome("partial")
         return f"Saved {path}. Windows could not confirm that {requested_app} opened it."
 
@@ -129,7 +135,11 @@ def _run_document_handoff(message, state, browser, desktop, executable):
         return answer
 
     check_cancelled(state)
-    return _open_handoff_export(task, state, desktop, program, export["app"]) or answer
+    result = _open_handoff_export(task, state, desktop, program, export["app"])
+    if result is not None:
+        return result
+    record_outcome("unverified")
+    return "The Windows handoff needs one verified browser export. Browser stage: " + answer
 
 
 def run_auto_agent(message, state, browser, desktop):

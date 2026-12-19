@@ -375,6 +375,24 @@ class AgentLoopTests(unittest.TestCase):
         self.assertEqual(result, "The browser needs more information.")
         launch.assert_not_called()
 
+    def test_handoff_refuses_to_select_a_changed_export_for_windows(self):
+        """A changed export cannot replace the desktop's last known file."""
+        from chexsa_engine.desktop import desktop_
+
+        task = {
+            "file_receipts": {"changed.txt": "digest"},
+            "export_sources": {"changed.txt": "https://example.test/source"},
+        }
+        desktop = {"recent_files": ["existing.txt"]}
+        with (
+            patch.object(agent_, "matches_file_receipt", return_value=False),
+            patch.object(desktop_, "open_saved_document") as launch,
+        ):
+            result = agent_._open_handoff_export(task, {}, desktop, Path("notepad.exe"), "Notepad")
+        launch.assert_not_called()
+        self.assertIn("changed", result)
+        self.assertEqual(desktop["recent_files"], ["existing.txt"])
+
     def test_handoff_keeps_the_saved_file_on_an_unverified_launch(self):
         """If calling Windows is uncertain, do not try opening a second time."""
         from chexsa_engine.desktop import desktop_
@@ -386,6 +404,7 @@ class AgentLoopTests(unittest.TestCase):
         state, desktop = {}, {}
         with (
             agent_.measure_task(state),
+            patch.object(agent_, "matches_file_receipt", return_value=True),
             patch.object(desktop_, "open_saved_document", side_effect=RuntimeError("fixture")) as launch,
         ):
             result = agent_._open_handoff_export(task, state, desktop, Path("notepad.exe"), "Notepad")
