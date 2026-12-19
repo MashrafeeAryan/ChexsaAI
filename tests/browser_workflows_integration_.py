@@ -725,6 +725,39 @@ def check_masked_value(page):
     print("PASS: masked accessibility text is never used to skip a real field write.")
 
 
+def check_batch_confirmation_guards(page):
+    """A stale, partial, or out-of-scope confirmation cannot finish a batch."""
+    case = CASES["filters"]
+    condition = {"text": case["evidence"], "timeout": 0.3, "finish": True}
+    for scenario in ("already visible", "before final click", "partial text", "timeout", "navigation"):
+        page.goto(FIXTURE.resolve().as_uri())
+        page.evaluate("""([scenario, evidence]) => {
+            const status = document.querySelector('#status');
+            if (scenario === 'already visible') status.textContent = evidence;
+            if (scenario === 'before final click') document.querySelector('#search')
+                .addEventListener('input', () => { status.textContent = evidence; });
+            if (scenario === 'timeout') window.delay = 10000;
+            if (scenario === 'navigation') document.querySelector('#filters')
+                .addEventListener('submit', () => { location.hash = 'changed'; });
+        }""", [scenario, case["evidence"]])
+        reading = browser_.read_page(page)
+        actions = choose_actions(reading, case)
+        verify = {**condition, "text": "records ready"} if scenario == "partial text" else condition
+        result = browser_.run_action_group(page, actions, reading, verify=verify)
+        assert page.evaluate("window.wrongClicks") == 0
+        assert not result.get("verification", {}).get("matched"), (scenario, result)
+        if scenario in ("already visible", "before final click"):
+            assert "already" in result["stopped"], (scenario, result)
+            assert len(result["completed"]) == (0 if scenario == "already visible" else 1)
+            assert page.evaluate("window.submissions") == 0
+        else:
+            assert len(result["completed"]) == len(actions), (scenario, result)
+            reason = result["verification"]["reason"]
+            assert ("page changed" if scenario == "navigation" else "Timed out") in reason
+            assert page.evaluate("window.submissions") == 1
+    print("PASS: batch confirmation rejects preexisting text, partial matches, timeouts, and navigation.")
+
+
 def check_local_waits(page):
     """Check delayed text, state changes, timeouts, replaced targets, and cancellation."""
     page.goto(FIXTURE.resolve().as_uri())
@@ -1078,6 +1111,7 @@ def main():
                 run_recovery_case(page, runtime, "normal", replay=True)
                 check_uncertain_recovery(page, runtime)
                 check_local_waits(page)
+                check_batch_confirmation_guards(page)
                 delayed = run_case(page, runtime, "filters", grouped=True, delay=400)
                 assert delayed["model_calls"] == 3
                 verified = run_case(page, runtime, "filters", grouped=True, delay=400, proof=True)
