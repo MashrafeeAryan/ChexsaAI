@@ -82,6 +82,56 @@ def _document_handoff_request(message):
     return {"app": match["app"].rstrip(" ."), "destination": destination}
 
 
+def _open_handoff_export(task, state, desktop, program, requested_app):
+    """Give Windows only the current verified export's path and receipt."""
+    from chexsa_engine.desktop.desktop_ import open_saved_document
+
+    receipts = task.get("file_receipts", {})
+    if len(receipts) != 1:
+        return None
+    path, digest = next(iter(receipts.items()))
+    source = task.get("export_sources", {}).get(path)
+    if not source:
+        return None
+
+    desktop["recent_files"] = [path]
+    desktop["_cancel"] = state.get("_cancel")
+    state["engine"] = "desktop"
+    try:
+        window = open_saved_document(program, path, digest, lambda: check_cancelled(state))
+    except InterruptedError:
+        raise
+    except Exception:
+        record_outcome("partial")
+        return f"Saved {path}. Windows could not confirm that {requested_app} opened it."
+
+    desktop.update(window=window, process_id=window.process_id(), executable=program.name)
+    record_outcome("verified")
+    return f"Opened {path} in {requested_app}. Source page {source}"
+
+
+def _run_document_handoff(message, state, browser, desktop, executable):
+    """Save from the browser and open the file in the user-named Windows app."""
+    from chexsa_engine.desktop.desktop_ import find_document_app
+
+    export = _document_handoff_request(message)
+    if export is None:
+        return "Name the Windows app where you want the exported document opened."
+
+    program = find_document_app(executable, export["app"])
+    check_cancelled(state)
+    state["engine"] = "browser"
+    browser["_cancel"] = state.get("_cancel")
+    prior = browser.get("_browser_task")
+    answer = run_agent(message, browser, export=export)
+    task = browser.get("_browser_task")
+    if task is prior or task is None or task["status"] != "finished":
+        return answer
+
+    check_cancelled(state)
+    return _open_handoff_export(task, state, desktop, program, export["app"]) or answer
+
+
 def run_auto_agent(message, state, browser, desktop):
     """Choose an existing engine and keep that engine's objects in its own state."""
     from chexsa_engine.desktop.desktop_agent_ import run_desktop_agent
@@ -106,6 +156,8 @@ def run_auto_agent(message, state, browser, desktop):
         state["engine"] = choice.get("mode")
         if "reply" in choice:
             return choice["reply"]
+        if choice["mode"] == "browser_file_desktop":
+            return _run_document_handoff(message, state, browser, desktop, choice["executable"])
         if choice["mode"] == "browser":
             browser["_cancel"] = state.get("_cancel")
             previous = browser.get("_browser_task")

@@ -321,6 +321,38 @@ class AgentLoopTests(unittest.TestCase):
         self.tools["click_node"].assert_not_called()
         self.page.goto.assert_not_called()
 
+    def test_auto_opens_the_current_verified_export_in_one_request(self):
+        """The same request gives Windows the new path while the text stays on disk."""
+        from chexsa_engine.desktop import desktop_
+
+        browser = {"playwright": object(), "page": self.page}
+        desktop = {"recent_files": ["old.txt"]}
+        state = {}
+        source = "https://example.test/tasks"
+        self.tools["read_page"].return_value = {"content": "A task", "url": source}
+        self.tools["get_reply"].side_effect = [
+            {"action": "capture_page_text"},
+            {"action": "save_capture", "capture": 1, "path": "task.txt"},
+        ]
+        route = {"mode": "browser_file_desktop", "executable": "notepad.exe"}
+        with (
+            TemporaryDirectory() as folder,
+            patch("chexsa_engine.files_.OUTPUT_DIR", Path(folder)),
+            patch.object(agent_, "choose_engine", return_value=route),
+            patch.object(desktop_, "find_document_app", return_value=Path("notepad.exe")) as pick,
+            patch.object(desktop_, "open_saved_document") as open_document,
+        ):
+            result = agent_.run_auto_agent(
+                "Save this page as task.txt, then open it in Notepad", state, browser, desktop,
+            )
+            path = str((Path(folder) / "task.txt").resolve())
+            pick.assert_called_once_with("notepad.exe", "Notepad")
+            self.assertEqual(open_document.call_args.args[:2], (Path("notepad.exe"), path))
+            self.assertEqual(desktop["recent_files"], [path])
+            self.assertIn(source, result)
+        self.assertEqual(self.tools["get_reply"].call_count, 2)
+        self.assertEqual(state["last_metrics"]["outcome"], "verified")
+
     def test_document_handoff_identifies_only_an_explicit_file_and_app(self):
         read = agent_._document_handoff_request
         self.assertEqual(read("Save results as agenda.txt, then open it in Notepad."), {

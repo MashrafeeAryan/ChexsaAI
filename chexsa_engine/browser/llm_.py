@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
@@ -141,10 +142,11 @@ def choose_engine(request):
                     "content": (
                         'Choose {"mode":"browser"} for websites or {"mode":"desktop"} for '
                         'Windows apps and direct local file work. The browser can save page '
-                        'text directly to a file. Use {"reply":"..."} for '
-                        'conversation or when the first task is unclear. Ask which part '
-                        'to start with if the request needs both engines. Return one JSON '
-                        'object. Do not claim an action has run.'
+                        'text directly to a file. If a request gathers browser material, saves '
+                        'one text or Word document, then explicitly opens it in a named app, use '
+                        '{"mode":"browser_file_desktop","executable":"notepad.exe"}. Use the actual '
+                        'requested app executable. Ask when unclear. Return one JSON object. '
+                        'Do not claim actions ran.'
                     ),
                 },
                 {"role": "user", "content": request},
@@ -159,6 +161,13 @@ def choose_engine(request):
         raise RuntimeError("Could not choose an engine. No action was sent.") from None
     if isinstance(answer, dict):
         if set(answer) == {"mode"} and answer["mode"] in ("browser", "desktop"):
+            return answer
+        if (
+            set(answer) == {"mode", "executable"}
+            and answer["mode"] == "browser_file_desktop"
+            and isinstance(answer["executable"], str)
+            and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_. -]{0,75}\.exe", answer["executable"], re.IGNORECASE)
+        ):
             return answer
         if set(answer) == {"reply"} and isinstance(answer["reply"], str) and answer["reply"].strip():
             return answer
