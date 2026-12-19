@@ -98,6 +98,27 @@ class BrowserActionInputTests(unittest.TestCase):
         self.assertEqual(read("true"), {"checked": True})
         self.assertEqual(read("false"), {"checked": False})
 
+    def test_checkbox_uses_a_targeted_precheck_and_one_full_readback(self):
+        from unittest.mock import Mock
+
+        page = Mock(url="https://example.test")
+        control = text_control(role="checkbox", states={"checked": False})
+        before = {"page_id": 1, "document_id": 2, "url": page.url, "controls": {3: control}}
+        after = {**before, "controls": {3: {**control, "states": {"checked": True}}}}
+        browser_._observations[page] = {"observation": before}
+        self.addCleanup(browser_._observations.pop, page, None)
+        for current in (False, True):
+            live = {"properties": [{"name": "checked", "value": {"value": current}}]}
+            with (
+                patch.object(browser_, "resolve_node", return_value=(Mock(), 3)),
+                patch.object(browser_, "_verify_label", return_value=live),
+                patch.object(browser_, "click_node") as click,
+                patch.object(browser_, "read_page", return_value=after) as read,
+            ):
+                self.assertIs(browser_.set_checked(page, before, 3, True), after)
+            self.assertEqual(click.call_count, int(not current))
+            read.assert_called_once_with(page)
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))

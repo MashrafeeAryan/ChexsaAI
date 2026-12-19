@@ -729,24 +729,27 @@ def set_checked(page, reading, target, checked):
     """Click a checkbox only if needed, then check the same node's new state."""
     if type(checked) is not bool:
         raise ValueError("Choose true or false for checked.")
-    resolve_node(page, target)
-    current = read_page(page)
-    same_document = current["document_id"] == reading["document_id"]
-    control = current["controls"].get(target)
-    if not same_document or not control or control["role"] not in ("checkbox", "switch"):
+    if _observations.get(page, {}).get("observation") is not reading or page.url != reading["url"]:
+        raise RuntimeError("The checkbox reading is old. Read the page again.")
+    control = reading["controls"].get(target)
+    if not control or control["role"] not in ("checkbox", "switch"):
         raise RuntimeError("The checkbox changed. Read it again.")
 
-    before = control["states"].get("checked")
-    if before is checked:
-        return current
+    session, target = resolve_node(page, target)
+    live = _verify_label(page, session, target)
+    before = _ax_states(live).get("checked")
     if type(before) is not bool:
         raise RuntimeError("The checkbox does not expose a definite checked state.")
+    if before is not checked:
+        click_node(page, target)
 
-    click_node(page, target)
     after = read_page(page)
-    same_document = current["document_id"] == after["document_id"]
-    state = after["controls"].get(target, {}).get("states", {}).get("checked")
-    if not same_document or state is not checked:
+    current = after["controls"].get(target, {})
+    state = current.get("states", {}).get("checked")
+    if (
+        not _same_group_page(reading, after) or state is not checked
+        or (current.get("role"), current.get("name")) != (control["role"], control["name"])
+    ):
         raise RuntimeError("Checkbox change could not be verified. Read the page before trying again.")
     return after
 
