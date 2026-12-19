@@ -1170,6 +1170,27 @@ def _poll_page(page, reading, scope, timeout, match, check_cancel):
         current = read_page(page)
 
 
+def _batch_text_evidence(reading, expected):
+    """Find one full page text entry, ignoring case and extra whitespace."""
+    expected = " ".join(expected.split()).casefold()
+    for text in reading.get("text_nodes", {}).values():
+        normalized = " ".join(text.split())
+        if normalized.casefold() == expected:
+            return normalized
+    return None
+
+
+def _wait_for_batch_text(page, verification, reading, before_batch, check_cancel):
+    """Check fresh confirmation text in the document the batch started in."""
+    def match(current):
+        return _batch_text_evidence(current, verification["text"]), None
+
+    current, evidence, reason = _poll_page(
+        page, reading, before_batch, verification.get("timeout", 3), match, check_cancel,
+    )
+    return current, {"matched": evidence is not None, "evidence": evidence, "reason": reason}
+
+
 def wait_for_page(page, action, observation, check_cancel=None):
     """Wait briefly for page text or a known control's state."""
     validate_wait(action, observation["controls"])

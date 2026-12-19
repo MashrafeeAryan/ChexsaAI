@@ -44,6 +44,15 @@ class BrowserActionInputTests(unittest.TestCase):
         match.assert_not_called()
         page.wait_for_timeout.assert_not_called()
 
+    def test_batch_evidence_needs_a_whole_page_text_entry(self):
+        reading = {
+            "text_nodes": {1: "Order was not saved", 2: "Saved   records"},
+            "controls": {3: {"name": "Results ready", "value": "Saved"}},
+        }
+        self.assertIsNone(browser_._batch_text_evidence(reading, "Saved"))
+        self.assertIsNone(browser_._batch_text_evidence(reading, "Results ready"))
+        self.assertEqual(browser_._batch_text_evidence(reading, " saved records "), "Saved records")
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))
