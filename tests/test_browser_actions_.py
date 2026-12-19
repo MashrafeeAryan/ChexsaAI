@@ -53,6 +53,27 @@ class BrowserActionInputTests(unittest.TestCase):
         self.assertIsNone(browser_._batch_text_evidence(reading, "Results ready"))
         self.assertEqual(browser_._batch_text_evidence(reading, " saved records "), "Saved records")
 
+    def test_preexisting_confirmation_stops_the_group_before_input(self):
+        from unittest.mock import Mock
+
+        page = Mock()
+        before = {"controls": {2: text_control()}, "text_nodes": {4: "Results ready"}}
+        browser_._observations[page] = {"observation": before}
+        self.addCleanup(browser_._observations.pop, page, None)
+        with (
+            patch.object(browser_, "read_page", return_value=before),
+            patch.object(browser_, "type_node") as write,
+            patch.object(browser_, "_wait_for_batch_text") as wait,
+        ):
+            result = browser_.run_action_group(
+                page, [{"action": "type", "backend_node_id": 2, "text": "Hello"}],
+                before, verify={"text": "Results ready"},
+            )
+        self.assertEqual(result["completed"], [])
+        self.assertIn("already", result["stopped"])
+        write.assert_not_called()
+        wait.assert_not_called()
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))

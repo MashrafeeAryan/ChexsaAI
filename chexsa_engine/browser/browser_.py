@@ -11,7 +11,12 @@ from weakref import WeakKeyDictionary
 
 from playwright.sync_api import Error, sync_playwright
 
-from chexsa_engine.observations_ import control_details, validate_action_group, validate_wait
+from chexsa_engine.observations_ import (
+    control_details,
+    validate_action_group,
+    validate_batch_verification,
+    validate_wait,
+)
 
 # Remember which Chrome nodes belong to the latest page observation.
 _observations = WeakKeyDictionary()
@@ -994,16 +999,19 @@ def _confirmed_redraw(page, before, current, target, last_written, signature):
     return None
 
 
-def run_action_group(page, actions, observation, check_cancel=None, on_progress=None):
+def run_action_group(page, actions, observation, check_cancel=None, on_progress=None, *, verify=None):
     """Execute a checked group without asking the model between its actions.
 
     Input: observed type actions, with an optional click at the end.
     Output: completed actions, a stop/error reason, and a fresh local observation.
     A completed click means input was sent; the page must still prove its outcome.
     After a verified write, one pending text field may get a fresh ID.
+    verify can wait for exact confirmation text after the complete group.
     on_progress can save partial work before input and after each local check.
     """
     validate_action_group(actions, observation["controls"])
+    if verify is not None:
+        validate_batch_verification(verify)
     if _observations.get(page, {}).get("observation") is not observation:
         raise RuntimeError("This reading is old or already used. Read the page again.")
 
@@ -1051,6 +1059,12 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
     for index, planned in enumerate(actions):
         if check_cancel:
             check_cancel()
+        if verify is not None and (
+            _batch_text_evidence(observation, verify["text"])
+            or _batch_text_evidence(current, verify["text"])
+        ):
+            result["stopped"] = "The expected confirmation was already on the page before the final action."
+            break
         action = planned
         node = action["backend_node_id"]
         expected_field = None
@@ -1141,6 +1155,19 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
             if on_progress:
                 on_progress(result)
 
+    if verify is not None and not result["stopped"] and result["remaining"] == 0:
+        try:
+            current, confirmation = _wait_for_batch_text(
+                page, verify, current, observation, check_cancel,
+            )
+            result["observation"] = current
+            result["verification"] = confirmation
+        except (RuntimeError, Error):
+            result["verification"] = {
+                "matched": False,
+                "evidence": None,
+                "reason": "Chrome could not read the confirmation after the actions were sent.",
+            }
     if on_progress:
         on_progress(result)
     return result
