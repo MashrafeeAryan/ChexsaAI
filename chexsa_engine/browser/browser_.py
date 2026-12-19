@@ -1181,13 +1181,16 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
     return result
 
 
-def _poll_page(page, reading, scope, timeout, match, check_cancel):
+def _poll_page(page, reading, scope, timeout, match, check_cancel, *, probe=None):
     """Check a condition on successive readings of the same page."""
     from time import monotonic
 
     if _observations.get(page, {}).get("observation") is not reading:
         raise RuntimeError("This reading is old or already used. Read the page again.")
-    deadline = monotonic() + timeout
+    started = monotonic()
+    deadline = started + timeout
+    # Refresh periodically so the probe can miss text or state without losing evidence.
+    refresh_at = started + 0.35 if probe is not None else started
     current = reading
     while True:
         if check_cancel:
@@ -1197,12 +1200,24 @@ def _poll_page(page, reading, scope, timeout, match, check_cancel):
         evidence, reason = match(current)
         if evidence or reason:
             return current, evidence, reason
-        remaining = deadline - monotonic()
-        if remaining <= 0:
+        now = monotonic()
+        if now >= deadline:
             return current, None, "Timed out waiting for the condition."
+        next_check = min(deadline, now + 0.1)
+        if probe is not None:
+            next_check = min(next_check, refresh_at)
         # Playwright's wait pumps page events and leaves short gaps for cancellation.
-        page.wait_for_timeout(min(100, remaining * 1000))
+        page.wait_for_timeout(max(0, (next_check - now) * 1000))
+        if check_cancel:
+            check_cancel()
+        if probe is not None and monotonic() < min(refresh_at, deadline) and page.url == scope["url"]:
+            try:
+                if not probe():
+                    continue
+            except (Error, RuntimeError):
+                pass  # Use the full reading if a light probe cannot read this page.
         current = read_page(page)
+        refresh_at = monotonic() + 0.35
 
 
 def _batch_text_evidence(reading, expected):

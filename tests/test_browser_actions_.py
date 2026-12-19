@@ -119,6 +119,31 @@ class BrowserActionInputTests(unittest.TestCase):
             self.assertEqual(click.call_count, int(not current))
             read.assert_called_once_with(page)
 
+    def test_light_poll_refreshes_at_the_deadline_even_when_the_probe_misses(self):
+        from unittest.mock import Mock
+
+        page = Mock(url="https://example.test")
+        scope = {"page_id": 1, "document_id": 2, "url": page.url}
+        after = {**scope, "found": True}
+        elapsed = [0.0]
+        page.wait_for_timeout.side_effect = lambda ms: elapsed.__setitem__(0, elapsed[0] + ms / 1000)
+        browser_._observations[page] = {"observation": scope}
+        self.addCleanup(browser_._observations.pop, page, None)
+        probe = Mock(return_value=False)
+        with (
+            patch("time.monotonic", side_effect=lambda: elapsed[0]),
+            patch.object(browser_, "read_page", return_value=after) as read,
+        ):
+            current, matched, reason = browser_._poll_page(
+                page, scope, scope, 0.25, lambda view: (view.get("found"), None),
+                None, probe=probe,
+            )
+        self.assertIs(current, after)
+        self.assertTrue(matched)
+        self.assertIsNone(reason)
+        self.assertEqual(probe.call_count, 2)
+        read.assert_called_once_with(page)
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))
