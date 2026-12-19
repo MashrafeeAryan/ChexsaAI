@@ -66,6 +66,14 @@ Example model action:
 }
 ```
 
+For a final batch, add `verify` to check the result locally. For example,
+`"verify": {"text": "Matching records ready", "timeout": 2, "finish": true}`
+checks one complete page text entry on the same document. Chexsa checks that the
+text was absent before the final action and waits for it to appear afterward.
+Set `finish` to true only when that result completes the whole request.
+The default is false, so a successful check can also feed the next step.
+If the check times out after a click, the task pauses for inspection.
+
 A completed click only means input was sent. Fresh page evidence is still needed
 before reporting that the user's task succeeded. Groups are deliberately
 conservative: even unrelated added or removed controls can require another model
@@ -158,7 +166,8 @@ updates, cancellation, and uncertain actions.
 
 For optional offline token counts, install `.[benchmark]` and pass
 `--tokenizer C:\path\to\tokenizer.json` to the workflow check. `--repeat 20`
-repeats each scenario. Add `--recovery-only` to measure interrupted workflows,
+repeats each scenario. Add `--proof-only` to compare verified batches against
+separate outcome checks. Add `--recovery-only` to measure interrupted workflows,
 including the failed first attempt. `--legacy-recovery` is only for an archived
 pre-recovery engine, where the original request had to be reissued. Counts cover serialized system/request/history text and
 scripted action/reply text; they are not provider-reported total API usage.
