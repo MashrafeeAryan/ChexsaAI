@@ -34,6 +34,16 @@ class BrowserActionInputTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_batch_verification(invalid)
 
+    def test_page_poller_rejects_an_old_reading_before_checking_evidence(self):
+        from unittest.mock import Mock
+
+        match = Mock()
+        page = Mock()
+        with self.assertRaisesRegex(RuntimeError, "old"):
+            browser_._poll_page(page, {}, {}, 1, match, None)
+        match.assert_not_called()
+        page.wait_for_timeout.assert_not_called()
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))

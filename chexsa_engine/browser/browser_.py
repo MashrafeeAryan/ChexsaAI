@@ -1146,66 +1146,54 @@ def run_action_group(page, actions, observation, check_cancel=None, on_progress=
     return result
 
 
-def wait_for_page(page, action, observation, check_cancel=None):
-    """Check a short-lived condition locally instead of asking the AI to keep checking.
-
-    Return the latest reading and whether the condition matched. A timeout is not success.
-    Polling stops after at most five seconds, apart from an in-flight Chrome response.
-    """
+def _poll_page(page, reading, scope, timeout, match, check_cancel):
+    """Check a condition on successive readings of the same page."""
     from time import monotonic
 
-    validate_wait(action, observation["controls"])
-    if _observations.get(page, {}).get("observation") is not observation:
+    if _observations.get(page, {}).get("observation") is not reading:
         raise RuntimeError("This reading is old or already used. Read the page again.")
-    deadline = monotonic() + action.get("timeout", 3)
-    current = observation
-
+    deadline = monotonic() + timeout
+    current = reading
     while True:
         if check_cancel:
             check_cancel()
-        reason = None
-        matched = False
-        if any(
-            current[key] != observation[key]
-            for key in ("page_id", "document_id", "url")
-        ):
-            reason = "The page changed while waiting. Review the fresh reading."
-        elif "text" in action:
-            # Names and ordinary page text are enough; do not expose private field values.
-            text = (
-                current["content"]
-                + "\n"
-                + "\n".join(control["name"] for control in current["controls"].values())
-            )
-            matched = action["text"].casefold() in text.casefold()
-        else:
-            control = current["controls"].get(action["backend_node_id"])
-            if control is None:
-                reason = "The waiting target disappeared. Review the fresh reading."
-            elif action["state"] in ("enabled", "disabled"):
-                matched = bool(control["states"].get("disabled")) == (
-                    action["state"] == "disabled"
-                )
-            else:
-                checked = control["states"].get("checked")
-                matched = (
-                    checked in (True, "true")
-                    if action["state"] == "checked"
-                    else checked in (False, "false")
-                )
-
-        if matched or reason:
-            return {"matched": matched, "reason": reason, "observation": current}
+        if not _same_group_page(scope, current):
+            return current, None, "The page changed while waiting. Review the fresh reading."
+        evidence, reason = match(current)
+        if evidence or reason:
+            return current, evidence, reason
         remaining = deadline - monotonic()
         if remaining <= 0:
-            return {
-                "matched": False,
-                "reason": "Timed out waiting for the condition.",
-                "observation": current,
-            }
-        # Playwright's wait pumps browser events; a long time.sleep would not.
+            return current, None, "Timed out waiting for the condition."
+        # Playwright's wait pumps page events and leaves short gaps for cancellation.
         page.wait_for_timeout(min(100, remaining * 1000))
         current = read_page(page)
+
+
+def wait_for_page(page, action, observation, check_cancel=None):
+    """Wait briefly for page text or a known control's state."""
+    validate_wait(action, observation["controls"])
+
+    def match(current):
+        """Look for the requested text fragment or state in this reading."""
+        if "text" in action:
+            text = current["content"] + chr(10) + chr(10).join(
+                control["name"] for control in current["controls"].values()
+            )
+            return action["text"].casefold() in text.casefold(), None
+        control = current["controls"].get(action["backend_node_id"])
+        if control is None:
+            return False, "The waiting target disappeared. Review the fresh reading."
+        if action["state"] in ("enabled", "disabled"):
+            return bool(control["states"].get("disabled")) == (action["state"] == "disabled"), None
+        checked = control["states"].get("checked")
+        expected = (True, "true") if action["state"] == "checked" else (False, "false")
+        return checked in expected, None
+
+    current, matched, reason = _poll_page(
+        page, observation, observation, action.get("timeout", 3), match, check_cancel,
+    )
+    return {"matched": bool(matched), "reason": reason, "observation": current}
 
 
 # Release Playwright; Chrome launched by this file closes too.
