@@ -6,7 +6,12 @@ from unittest.mock import patch
 
 from chexsa_engine.browser import browser_
 
-from chexsa_engine.observations_ import shown_control_ids, validate_action_group, validate_wait
+from chexsa_engine.observations_ import (
+    shown_control_ids,
+    validate_action_group,
+    validate_batch_verification,
+    validate_wait,
+)
 
 
 def text_control(**values):
@@ -18,6 +23,17 @@ def text_control(**values):
 
 
 class BrowserActionInputTests(unittest.TestCase):
+    def test_batch_verification_accepts_only_bounded_text_checks(self):
+        valid = {"text": "Results ready", "timeout": 2, "finish": True}
+        self.assertEqual(validate_batch_verification(valid), valid)
+        self.assertEqual(validate_batch_verification({"text": "Saved"}), {"text": "Saved"})
+        for invalid in (None, {}, {"text": " "}, {"text": "x" * 501},
+                        {"text": "Saved", "timeout": 6}, {"text": "Saved", "timeout": float("nan")},
+                        {"text": "Saved", "timeout": True}, {"text": "Saved", "finish": 1},
+                        {"text": "Saved", "backend_node_id": 2}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                validate_batch_verification(invalid)
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))

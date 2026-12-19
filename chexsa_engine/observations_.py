@@ -81,6 +81,23 @@ def validate_action_group(actions, shown_ids):
     return actions
 
 
+def validate_batch_verification(verification):
+    """Check the page text and time limit for an optional batch result check.
+
+    Example: {"text": "Results ready", "timeout": 2, "finish": True}.
+    """
+    if (
+        not isinstance(verification, dict)
+        or set(verification) - {"text", "timeout", "finish"}
+        or "text" not in verification
+        or type(verification.get("finish", False)) is not bool
+    ):
+        raise ValueError("Give expected page text, an optional timeout, and an optional finish flag.")
+    condition = {key: value for key, value in verification.items() if key != "finish"}
+    validate_wait({"action": "wait_for", **condition}, ())
+    return verification
+
+
 def validate_wait(action, shown_ids):
     """Allow a short wait for page text or a known control's state.
 
