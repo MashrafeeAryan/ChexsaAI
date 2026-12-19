@@ -1260,6 +1260,7 @@ def _wait_for_batch_text(page, verification, reading, before_batch, check_cancel
 
     current, evidence, reason = _poll_page(
         page, reading, before_batch, verification.get("timeout", 3), match, check_cancel,
+        probe=lambda: _text_wait_probe(page, verification["text"]),
     )
     return current, {"matched": evidence is not None, "evidence": evidence, "reason": reason}
 

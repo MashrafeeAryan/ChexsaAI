@@ -169,6 +169,21 @@ class BrowserActionInputTests(unittest.TestCase):
             self.assertTrue(browser_._state_wait_probe(page, 2, "enabled"))
         node.assert_called_with(session, 2)
 
+    def test_batch_text_probe_cannot_supply_its_own_evidence(self):
+        from unittest.mock import Mock
+
+        page = Mock()
+        reading = {}
+        verification = {"text": "Saved", "timeout": 1}
+        with (
+            patch.object(browser_, "_text_wait_probe", return_value=True) as probe,
+            patch.object(browser_, "_poll_page", return_value=(reading, None, "Timed out")) as poll,
+        ):
+            _, result = browser_._wait_for_batch_text(page, verification, reading, reading, None)
+            self.assertTrue(poll.call_args.kwargs["probe"]())
+        probe.assert_called_once_with(page, "Saved")
+        self.assertEqual(result, {"matched": False, "evidence": None, "reason": "Timed out"})
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))
