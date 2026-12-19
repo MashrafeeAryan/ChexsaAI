@@ -21,6 +21,23 @@ def test_document_app_must_match_the_requested_name():
             desktop_.find_document_app("wordlike.exe", "Notepad")
 
 
+def test_document_launch_waits_for_a_matching_window_and_honors_stop():
+    """An app window is not ready until Windows exposes the selected document."""
+    app, desktop = Mock(), Mock()
+    app.process = 11
+    waiting, matching = Mock(), Mock()
+    desktop.windows.side_effect = [[waiting], [waiting, matching]]
+    check = Mock()
+    with (
+        patch.object(desktop_, "Application", return_value=Mock(start=Mock(return_value=app))),
+        patch.object(desktop_, "Desktop", return_value=desktop),
+        patch.object(desktop_, "sleep"),
+    ):
+        assert desktop_.open_app("example.exe", ready=lambda window: window is matching,
+                                 check_cancel=check) is matching
+    assert check.call_count >= 3
+
+
 def test_window_selection():
     "Checks that the correct app window is chosen and ambiguous matches are rejected."
     cases = ("direct", "loading", "handoff", "ambiguous", "missing")
@@ -376,6 +393,7 @@ def test_scroll_control_reads_the_native_scroll_position():
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_document_app_must_match_the_requested_name,
+        test_document_launch_waits_for_a_matching_window_and_honors_stop,
         test_window_selection, test_invalid_launches,
         test_read_window_controls, test_read_window_unavailable,
         test_toggle_control_verifies_a_known_state, test_select_control_verifies_the_exact_item,

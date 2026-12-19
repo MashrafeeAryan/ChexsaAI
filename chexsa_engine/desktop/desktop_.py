@@ -22,10 +22,11 @@ from pywinauto.uia_defines import IUIA, NoPatternInterfaceError
 from comtypes import COMError  # Windows may report an error when a control disappears.
 
 
-def open_app(executable):
+def open_app(executable, *, ready=None, check_cancel=None):
     """Open an app and return its visible window for later reading or clicking.
 
     Give a program name or quoted path, such as 'notepad.exe'.
+    A document launch can wait for a window that shows the requested file.
     """
     # Accept a program name or path, such as notepad.exe.
     if not isinstance(executable, str) or not executable.strip():
@@ -36,10 +37,14 @@ def open_app(executable):
 
     # "uia" reads Windows accessibility information instead of guessing screen positions.
     desktop = Desktop(backend="uia")
+    if check_cancel:
+        check_cancel()
     app = Application(backend="uia").start(executable, wait_for_idle=False)
 
     deadline = monotonic() + 15  # Wait at most 15 seconds, not a fixed 15-second pause.
     while monotonic() < deadline:
+        if check_cancel:
+            check_cancel()
         # Find only windows belonging to the process we just opened.
         windows = desktop.windows(process=app.process)
 
@@ -54,6 +59,8 @@ def open_app(executable):
                 except (OSError, ProcessNotFoundError):
                     continue  # A window may close while we are checking it.
 
+        if ready is not None:
+            windows = [window for window in windows if ready(window)]
         if len(windows) == 1:
             return windows[0]
 
