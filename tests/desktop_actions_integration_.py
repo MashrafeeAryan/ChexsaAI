@@ -308,8 +308,132 @@ def test_visual_window():
             process.wait()
 
 
+_HANDOFF_CASES = (
+    {
+        "host": "schedule.chexsa.test",
+        "app": "Notepad",
+        "exe": "notepad.exe",
+        "suffix": ".txt",
+        "html": "<main><h1>Practice schedule</h1><p>Review the agenda on Friday.</p></main>",
+        "expected": "Practice schedule\nReview the agenda on Friday.",
+    },
+    {
+        "host": "workshop.chexsa.test",
+        "app": "Microsoft Word",
+        "exe": "winword.exe",
+        "suffix": ".docx",
+        "html": "<main><h1>Workshop</h1><table><tr><th>Bring</th><td>One sample</td></tr></table></main>",
+        "draft": "Workshop checklist\n- Bring one sample.",
+        "expected": "Workshop checklist\n- Bring one sample.",
+    },
+)
+
+
+def run_document_handoff_case(case, runtime, page, folder, filename):
+    """Run a request against an isolated website and verify the real Windows document."""
+    from hashlib import sha256
+    import json
+    from time import perf_counter
+    from types import SimpleNamespace
+    from unittest.mock import Mock, patch
+
+    from chexsa_engine import files_
+    from chexsa_engine.browser import agent_, llm_
+
+    path = Path(folder).resolve() / filename
+    url = "https://" + case["host"] + "/"
+    operation = "Make a checklist from" if "draft" in case else "Copy the page text from"
+    browser_request = f"{operation} {url} and save as {filename}"
+    request = f'{browser_request}, then open it in {case["app"]}.'
+    messages, replies = [], []
+
+    def answer(**kwargs):
+        """Supply decisions while production code performs browser and Windows work."""
+        call = kwargs["messages"]
+        messages.extend(message["content"] for message in call)
+        if call[0]["content"].startswith("Choose"):
+            action = {"mode": "browser_file_desktop", "executable": case["exe"]}
+        else:
+            payload = json.loads(call[-1]["content"])
+            action = {"action": "navigate", "url": url}
+            if payload.get("page", {}).get("url") == url:
+                history = payload["previous_actions"]
+                if history[-1]["action"]["action"] != "capture_page_text":
+                    action = {"action": "capture_page_text"}
+                else:
+                    assert "stage" in payload
+                    action = {"action": "save_capture", "capture": 1, "path": filename}
+                    if "draft" in case:
+                        action["draft"] = case["draft"]
+        reply = json.dumps(action, separators=(",", ":"))
+        replies.append(reply)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=reply))])
+
+    client = Mock()
+    client.chat.completions.create.side_effect = answer
+    previous = set()
+    win32gui.EnumWindows(lambda handle, seen: seen.add(handle), previous)
+    state, browser, desktop = {}, {"page": page, "playwright": runtime}, {}
+    page.goto("about:blank")
+    try:
+        started = perf_counter()
+        with patch.object(files_, "OUTPUT_DIR", path.parent), patch.object(llm_, "model_client", return_value=(client, "fixture")):
+            reply = agent_.run_auto_agent(request, state, browser, desktop)
+        elapsed = perf_counter() - started
+        assert state["last_metrics"]["outcome"] == "verified", reply
+        assert files_.read_file(path) == case["expected"]
+        task = browser["_browser_task"]
+        assert task["export_sources"][str(path)] == url
+        assert task["file_receipts"][str(path)] == sha256(path.read_bytes()).hexdigest()
+        assert str(path) in reply and case["app"] in reply
+        assert state["last_metrics"]["model_calls"] == len(replies) == 4
+        return {
+            "site": case["host"], "app": case["app"], "seconds": elapsed,
+            "calls": len(replies), "messages": messages, "replies": replies,
+        }
+    finally:
+        window = desktop.get("window")
+        # Close the test window only when this run opened a new one.
+        if window is not None and window.handle not in previous and win32gui.IsWindow(window.handle):
+            win32gui.PostMessage(window.handle, win32con.WM_CLOSE, 0, 0)
+
+
+def test_document_handoffs():
+    """Check two different HTML layouts in Notepad and Microsoft Word."""
+    from os import getpid
+    from tempfile import TemporaryDirectory
+
+    from playwright.sync_api import sync_playwright
+
+    fixtures = {case["host"]: case["html"] for case in _HANDOFF_CASES}
+    with TemporaryDirectory(prefix="chexsa-handoff-", ignore_cleanup_errors=True) as folder, sync_playwright() as runtime:
+        browser = runtime.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page()
+
+        def serve(route):
+            """Serve a local fixture for each test origin and block external requests."""
+            from urllib.parse import urlsplit
+
+            html = fixtures.get(urlsplit(route.request.url).hostname)
+            if html is None:
+                route.abort()
+            else:
+                route.fulfill(status=200, body=html, content_type="text/html; charset=utf-8")
+
+        page.route("**/*", serve)
+        try:
+            for index, case in enumerate(_HANDOFF_CASES):
+                filename = f"chexsa-notes-{getpid()}-{index}" + case["suffix"]
+                result = run_document_handoff_case(case, runtime, page, folder, filename)
+                print(f"PASS: {result['site']} to {result['app']} with {result['calls']} decisions.")
+        finally:
+            browser.close()
+
+
 if __name__ == "__main__":
-    if "--fixture" in sys.argv:
+    if "--handoff" in sys.argv:
+        test_document_handoffs()
+    elif "--fixture" in sys.argv:
         fixture()
     elif "--visual" in sys.argv:
         test_visual_window()
