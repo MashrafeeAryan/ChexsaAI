@@ -166,7 +166,7 @@ def choose_engine(request):
 
 
 # Give the AI the request and any page reading, then check its chosen action.
-def get_reply(message, observation=None, history=None, previous=None):
+def get_reply(message, observation=None, history=None, previous=None, *, export=None):
     client, model = model_client()
 
     # Keep the original request and past results so the AI knows what remains.
@@ -174,6 +174,10 @@ def get_reply(message, observation=None, history=None, previous=None):
         "request": message,
         "previous_actions": compact_history(message, history or []),
     }
+    if export is not None:
+        user_message["stage"] = "Gather the requested browser material and save one document. Windows will open it after this stage."
+        if export.get("destination"):
+            user_message["destination"] = export["destination"]
     # Explain text offsets only when the compact history actually contains them.
     history_actions = []
     for entry in user_message["previous_actions"]:
@@ -219,7 +223,11 @@ def get_reply(message, observation=None, history=None, previous=None):
             messages=[
                 {
                     "role": "system",
-                    "content": browser_prompt(observation, history, descriptions),
+                    "content": browser_prompt(observation, history, descriptions) + (
+                        "\nFor this export use capture_page_text or capture_selection, then save_capture."
+                        "\nExample: {\"action\":\"save_capture\",\"capture\":1,\"path\":\"notes.txt\"}."
+                        if export is not None and observation is not None else ""
+                    ),
                 },
                 {"role": "user", "content": user_message},
             ],

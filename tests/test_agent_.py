@@ -182,6 +182,21 @@ class AgentLoopTests(unittest.TestCase):
         assert task["artifacts"][1] == text
         assert task["history"][0]["result"] == {"capture": 1, "characters": len(text)}
 
+    def test_browser_export_stage_finishes_at_verified_save(self):
+        """The browser hands over a finished export with no final planning call."""
+        state = {"playwright": object(), "page": self.page}
+        self.tools["read_page"].return_value = {"content": "Agenda", "url": "https://example.test"}
+        self.tools["get_reply"].side_effect = [
+            {"action": "capture_page_text"},
+            {"action": "save_capture", "capture": 1, "path": "notes.txt"},
+        ]
+        with TemporaryDirectory() as folder, patch("chexsa_engine.files_.OUTPUT_DIR", Path(folder)):
+            result = agent_.run_agent("Make notes.txt and open it", state, export={"destination": "notes.txt"})
+            self.assertIn(str((Path(folder) / "notes.txt").resolve()), result)
+            self.assertEqual(state["_browser_task"]["status"], "finished")
+        self.assertEqual(self.tools["get_reply"].call_count, 2)
+        self.assertEqual(self.tools["get_reply"].call_args.kwargs["export"], {"destination": "notes.txt"})
+
     def test_save_page_capture_directly_without_sending_content_back(self):
         """The file engine receives the local text. The model sees a saved path."""
         state = {"playwright": object(), "page": self.page}

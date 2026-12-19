@@ -245,13 +245,13 @@ def _restore_checkpoint(task_id, browser):
 
 
 # Keep one request and its action history together while working in the browser.
-def run_agent(message, browser):
+def run_agent(message, browser, *, export=None):
     """Run one browser request and keep its local model call count."""
     with measure_task(browser, share=True):
-        return _run_request(message, browser)
+        return _run_request(message, browser, export=export)
 
 
-def _run_request(message, browser):
+def _run_request(message, browser, *, export=None):
     """Start a request, or continue its saved progress using a new page reading.
 
     Example: after Stop, enter 'continue' in the same browser session.
@@ -292,7 +292,7 @@ def _run_request(message, browser):
             lambda: check_cancelled(browser),
             lambda url: _open_assignment(browser, url),
         )
-    route = None if remember else _canvas_route(message, browser)
+    route = None if remember or export is not None else _canvas_route(message, browser)
     if route is not None:
         return _run_canvas_request(route, browser)
     command = message.strip().casefold()
@@ -321,6 +321,8 @@ def _run_request(message, browser):
             "status": "running",
             "in_flight": None,
         }
+        if export is not None:
+            task["handoff_export"] = export
         browser["_browser_task"] = task
         if remember:
             _save_checkpoint(task, browser)
@@ -492,6 +494,9 @@ def _save_capture(task, action):
     target = Path(action["path"])
     if target.suffix.lower() not in (".txt", ".md", ".docx"):
         raise RuntimeError("Save captured text to a .txt, .md, or .docx file.")
+    requested = task.get("handoff_export", {}).get("destination")
+    if requested and target != Path(requested):
+        raise RuntimeError("Save the document under the filename given in the request.")
     parts = target.parts[1:] if target.is_absolute() else target.parts
     if target.is_reserved() or any(":" in part for part in parts):
         raise RuntimeError("Use the name of a regular text or Word document.")
@@ -627,7 +632,10 @@ def _run_browser_task(task, browser, resuming=False):
             task["status"] = "paused"
             return "This task reached its total model decision limit. Check the page before starting another request."
         task["decisions_used"] = used + 1
-        action = get_reply(message, observation, history, previous)
+        if "handoff_export" in task:
+            action = get_reply(message, observation, history, previous, export=task["handoff_export"])
+        else:
+            action = get_reply(message, observation, history, previous)
         # Stop or the deadline may have arrived while the model was replying.
         check_cancelled(browser)
         if monotonic() >= task["deadline"]:
@@ -717,7 +725,7 @@ def _run_browser_task(task, browser, resuming=False):
             result = "Selected the listed tab. Read its current page."
         elif action["action"] == "save_capture":
             result = _save_capture(task, action)
-            if action.get("finish"):
+            if action.get("finish") or "handoff_export" in task:
                 entry["result"] = result
                 task["status"] = "finished"
                 _save_if_enabled(task, browser)
