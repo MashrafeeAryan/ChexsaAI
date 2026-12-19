@@ -16,6 +16,21 @@ from chexsa_engine import PROJECT_ROOT
 OUTPUT_DIR = PROJECT_ROOT / "output"
 
 
+def matches_file_receipt(name, digest):
+    """Check that the exact saved path still has the recorded bytes."""
+    path = Path(name)
+    try:
+        return (
+            path.is_absolute()
+            and path.resolve(strict=True) == path
+            and path.is_file()
+            and path.stat().st_size < 1_000_000
+            and sha256(path.read_bytes()).hexdigest() == digest
+        )
+    except OSError:
+        return False
+
+
 # Save a new file and read it back; existing files are never overwritten.
 @time_step("file_write")
 def write_file(path, content):

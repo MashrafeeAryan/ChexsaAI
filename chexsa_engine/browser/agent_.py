@@ -32,7 +32,7 @@ from chexsa_engine.browser.browser_ import (
 )
 from chexsa_engine.browser.llm_ import choose_engine, get_reply
 from chexsa_engine.observations_ import find_page_text, page_outline
-from chexsa_engine.files_ import write_file
+from chexsa_engine.files_ import matches_file_receipt, write_file
 from app_runtime_ import (
     check_cancelled,
     delete_browser_checkpoint,
@@ -169,20 +169,7 @@ def _check_saved_files(receipts):
     """Separate changed or missing exports from those with the saved version."""
     checked, changed = [], []
     for name, digest in receipts.items():
-        path = Path(name)
-        try:
-            if (
-                path.is_absolute()
-                and path.resolve(strict=True) == path
-                and path.is_file()
-                and path.stat().st_size < 1_000_000
-                and sha256(path.read_bytes()).hexdigest() == digest
-            ):
-                checked.append(name)
-                continue
-        except OSError:
-            pass
-        changed.append(name)
+        (checked if matches_file_receipt(name, digest) else changed).append(name)
     return checked, changed
 
 
