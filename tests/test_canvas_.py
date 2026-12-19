@@ -60,7 +60,8 @@ def test_draft_saves_a_supported_file():
         with patch.object(canvas, "draft_text", return_value={"draft": "", "question": "Please supply the reading."}):
             with TestCase().assertRaisesRegex(ValueError, "supply the reading"):
                 canvas.save_draft(details, lambda: None)
-        assert list(Path(folder).iterdir()) == [path]
+        # The writer returns a resolved path. Windows may spell the temp folder differently.
+        assert list(Path(folder).resolve().iterdir()) == [path]
 
 
 
@@ -444,7 +445,7 @@ def test_one_request_opens_canvas_and_saves_an_outline():
     ):
         state = {}
         answer = agent_.run_agent("Open this assignment, read the instructions, and save an outline in Word.", state)
-        saved, = Path(folder).glob("*.docx")
+        saved, = Path(folder).resolve().glob("*.docx")
         assert str(saved) in answer
         assert files_.read_file(saved) == "Heading\n- Point"
         assert "_canvas_review" not in state
