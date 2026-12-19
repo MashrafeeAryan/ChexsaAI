@@ -329,16 +329,17 @@ _HANDOFF_CASES = (
 )
 
 
-def run_document_handoff_case(case, runtime, page, folder, filename):
+def run_document_handoff_case(case, runtime, page, folder, filename, opened, *, separate=False, tokenizer=None):
     """Run a request against an isolated website and verify the real Windows document."""
     from hashlib import sha256
     import json
     from time import perf_counter
     from types import SimpleNamespace
     from unittest.mock import Mock, patch
-
     from chexsa_engine import files_
     from chexsa_engine.browser import agent_, llm_
+    from chexsa_engine.desktop import desktop_ as windows
+    from chexsa_engine.task_metrics_ import measure_task
 
     path = Path(folder).resolve() / filename
     url = "https://" + case["host"] + "/"
@@ -346,13 +347,25 @@ def run_document_handoff_case(case, runtime, page, folder, filename):
     browser_request = f"{operation} {url} and save as {filename}"
     request = f'{browser_request}, then open it in {case["app"]}.'
     messages, replies = [], []
+    launch_errors = []
+    open_document = windows.open_saved_document
+
+    def inspect_launch(*args):
+        try:
+            return open_document(*args)
+        except Exception as error:
+            launch_errors.append(f"{type(error).__name__}: {error}")
+            raise
 
     def answer(**kwargs):
         """Supply decisions while production code performs browser and Windows work."""
         call = kwargs["messages"]
         messages.extend(message["content"] for message in call)
         if call[0]["content"].startswith("Choose"):
-            action = {"mode": "browser_file_desktop", "executable": case["exe"]}
+            if not separate:
+                action = {"mode": "browser_file_desktop", "executable": case["exe"]}
+            else:
+                action = {"mode": "browser" if call[-1]["content"] == browser_request else "desktop"}
         else:
             payload = json.loads(call[-1]["content"])
             action = {"action": "navigate", "url": url}
@@ -377,29 +390,50 @@ def run_document_handoff_case(case, runtime, page, folder, filename):
     page.goto("about:blank")
     try:
         started = perf_counter()
-        with patch.object(files_, "OUTPUT_DIR", path.parent), patch.object(llm_, "model_client", return_value=(client, "fixture")):
-            reply = agent_.run_auto_agent(request, state, browser, desktop)
+        with (
+            patch.object(files_, "OUTPUT_DIR", path.parent),
+            patch.object(llm_, "model_client", return_value=(client, "fixture")),
+            patch.object(windows, "open_saved_document", side_effect=inspect_launch),
+        ):
+            if not separate:
+                reply = agent_.run_auto_agent(request, state, browser, desktop)
+            else:
+                # Use the same browser export and Windows opener, with a second dispatch.
+                with measure_task(state):
+                    assert llm_.choose_engine(browser_request) == {"mode": "browser"}
+                    agent_.run_agent(browser_request, browser, export={"destination": filename})
+                    follow_up = f'Open the saved {filename} in {case["app"]}.'
+                    assert llm_.choose_engine(follow_up) == {"mode": "desktop"}
+                    program = windows.find_document_app(case["exe"], case["app"])
+                    reply = agent_._open_handoff_export(browser["_browser_task"], state, desktop, program, case["app"])
         elapsed = perf_counter() - started
-        assert state["last_metrics"]["outcome"] == "verified", reply
+        assert state["last_metrics"]["outcome"] == "verified", (reply, launch_errors)
         assert files_.read_file(path) == case["expected"]
         task = browser["_browser_task"]
         assert task["export_sources"][str(path)] == url
         assert task["file_receipts"][str(path)] == sha256(path.read_bytes()).hexdigest()
         assert str(path) in reply and case["app"] in reply
-        assert state["last_metrics"]["model_calls"] == len(replies) == 4
-        return {
-            "site": case["host"], "app": case["app"], "seconds": elapsed,
-            "calls": len(replies), "messages": messages, "replies": replies,
+        assert state["last_metrics"]["model_calls"] == len(replies) == (5 if separate else 4)
+        result = {
+            "site": case["host"], "app": case["app"], "seconds": round(elapsed, 3),
+            "calls": len(replies), "mode": "two requests" if separate else "one request",
         }
+        if tokenizer is not None:
+            result.update(
+                input_tokens=sum(len(tokenizer.encode(text).ids) for text in messages),
+                output_tokens=sum(len(tokenizer.encode(text).ids) for text in replies),
+            )
+        return result
     finally:
         window = desktop.get("window")
-        # Close the test window only when this run opened a new one.
+        # Keep apps running between pairs. Record only windows created by this test.
         if window is not None and window.handle not in previous and win32gui.IsWindow(window.handle):
-            win32gui.PostMessage(window.handle, win32con.WM_CLOSE, 0, 0)
+            opened.append((window.handle, filename))
 
 
-def test_document_handoffs():
-    """Check two different HTML layouts in Notepad and Microsoft Word."""
+def test_document_handoffs(*, compare=False, repeat=1, tokenizer=None):
+    """Check both website and app pairs, with optional matched timings and token counts."""
+    import json
     from os import getpid
     from tempfile import TemporaryDirectory
 
@@ -421,18 +455,51 @@ def test_document_handoffs():
                 route.fulfill(status=200, body=html, content_type="text/html; charset=utf-8")
 
         page.route("**/*", serve)
+        opened = []
         try:
-            for index, case in enumerate(_HANDOFF_CASES):
-                filename = f"chexsa-notes-{getpid()}-{index}" + case["suffix"]
-                result = run_document_handoff_case(case, runtime, page, folder, filename)
-                print(f"PASS: {result['site']} to {result['app']} with {result['calls']} decisions.")
+            for trial in range(repeat):
+                for index, case in enumerate(_HANDOFF_CASES):
+                    policies = (False, True) if trial % 2 == 0 else (True, False)
+                    for separate in policies if compare else (False,):
+                        filename = f"chexsa-notes-{getpid()}-{trial}-{index}-{int(separate)}" + case["suffix"]
+                        result = run_document_handoff_case(
+                            case, runtime, page, folder, filename, opened, separate=separate, tokenizer=tokenizer,
+                        )
+                        if compare:
+                            print(json.dumps({"trial": trial + 1, **result}), flush=True)
+                        else:
+                            print(f"PASS: {result['site']} to {result['app']} with {result['calls']} decisions.")
         finally:
             browser.close()
+            for handle, filename in opened:
+                if not win32gui.IsWindow(handle):
+                    continue
+                title = win32gui.GetWindowText(handle).casefold()
+                if Path(filename).stem.casefold() in title:
+                    win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
+
+
+def handoff_cli():
+    """Choose a smoke test or matched handoff measurement."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Test document handoffs in Notepad and Word.")
+    parser.add_argument("--handoff", action="store_true")
+    parser.add_argument("--handoff-benchmark", action="store_true")
+    parser.add_argument("--repeat", type=int, choices=range(1, 11), default=1)
+    parser.add_argument("--tokenizer", type=Path)
+    args = parser.parse_args()
+    tokenizer = None
+    if args.tokenizer:
+        from tokenizers import Tokenizer
+
+        tokenizer = Tokenizer.from_file(str(args.tokenizer))
+    test_document_handoffs(compare=args.handoff_benchmark, repeat=args.repeat, tokenizer=tokenizer)
 
 
 if __name__ == "__main__":
-    if "--handoff" in sys.argv:
-        test_document_handoffs()
+    if "--handoff" in sys.argv or "--handoff-benchmark" in sys.argv:
+        handoff_cli()
     elif "--fixture" in sys.argv:
         fixture()
     elif "--visual" in sys.argv:
