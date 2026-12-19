@@ -187,6 +187,19 @@ def select_tab(listed, number):
 #     ),
 #     "content": "Inbox\nCompose\nRecipients\nSubject\nMessage Body\nSend"
 # }
+def _ax_states(node):
+    """Read control states the same way from a full tree or one Chrome node."""
+    states = {
+        prop["name"]: prop.get("value", {}).get("value")
+        for prop in node.get("properties", [])
+        if prop["name"] in ("disabled", "readonly", "checked", "selected", "expanded", "pressed", "focused")
+    }
+    # Chrome represents some checkbox states as a tri-state string.
+    if states.get("checked") in ("true", "false"):
+        states["checked"] = states["checked"] == "true"
+    return states
+
+
 @time_step("observation")
 def read_page(page):
     previous = _observations.pop(page, None)
@@ -280,23 +293,7 @@ def read_page(page):
             lines.append(line)
 
             # Keep values and states locally so changes include more than renamed buttons.
-            states = {
-                prop["name"]: prop.get("value", {}).get("value")
-                for prop in node.get("properties", [])
-                if prop["name"]
-                in (
-                    "disabled",
-                    "readonly",
-                    "checked",
-                    "selected",
-                    "expanded",
-                    "pressed",
-                    "focused",
-                )
-            }
-            # Chrome represents some checkbox states as a tri-state string.
-            if states.get("checked") in ("true", "false"):
-                states["checked"] = states["checked"] == "true"
+            states = _ax_states(node)
             controls[target] = {
                 "line": line,
                 "role": role,

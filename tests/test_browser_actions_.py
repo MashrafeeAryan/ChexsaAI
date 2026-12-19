@@ -90,6 +90,14 @@ class BrowserActionInputTests(unittest.TestCase):
             "Accessibility.getPartialAXTree", {"backendNodeId": 2, "fetchRelatives": False},
         )
 
+    def test_ax_states_preserve_indeterminate_checkboxes(self):
+        def read(value):
+            return browser_._ax_states({"properties": [{"name": "checked", "value": {"value": value}}]})
+
+        self.assertEqual(read("mixed"), {"checked": "mixed"})
+        self.assertEqual(read("true"), {"checked": True})
+        self.assertEqual(read("false"), {"checked": False})
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))
