@@ -8,6 +8,19 @@ from unittest.mock import Mock, PropertyMock, patch
 from chexsa_engine.desktop import desktop_
 
 
+def test_document_app_must_match_the_requested_name():
+    """A route cannot send a saved file to an unrelated installed program."""
+    from pathlib import Path
+
+    with (
+        patch.object(desktop_, "find_app", return_value="wordlike.exe"),
+        patch.object(desktop_, "_document_app_names", return_value={"wordlike.exe", "wordlike", "microsoft word"}),
+    ):
+        assert desktop_.find_document_app("wordlike.exe", "Word") == Path("wordlike.exe").resolve()
+        with unittest.TestCase().assertRaisesRegex(ValueError, "installed app"):
+            desktop_.find_document_app("wordlike.exe", "Notepad")
+
+
 def test_window_selection():
     "Checks that the correct app window is chosen and ambiguous matches are rejected."
     cases = ("direct", "loading", "handoff", "ambiguous", "missing")
@@ -362,6 +375,7 @@ def test_scroll_control_reads_the_native_scroll_position():
 
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_document_app_must_match_the_requested_name,
         test_window_selection, test_invalid_launches,
         test_read_window_controls, test_read_window_unavailable,
         test_toggle_control_verifies_a_known_state, test_select_control_verifies_the_exact_item,

@@ -7,8 +7,10 @@ from collections import Counter
 import json  # Keeps names readable when they contain quotes or line breaks.
 from pathlib import Path  # Gets filenames and checks whether a file exists.
 
+import re
 import shlex  # Separates a program path from any startup options.
 from shutil import which  # Finds programs in the folders listed in PATH.
+import win32api
 import winreg  # Windows keeps registered app paths here.
 import win32gui  # Checks which window will actually receive keyboard input.
 from time import monotonic, sleep  # Measure waiting time and pause between checks.
@@ -571,6 +573,36 @@ def find_app(executable):
                 continue
 
     raise RuntimeError("Could not find the installed app: " + executable)
+
+
+def _document_app_names(program):
+    """Read an installed program's filename and display names from Windows."""
+    path = Path(program)
+    names = {path.name, path.stem}
+    try:
+        for language, codepage in win32api.GetFileVersionInfo(str(path), r"\VarFileInfo\Translation"):
+            section = f"\\StringFileInfo\\{language:04x}{codepage:04x}\\"
+            for field in ("FileDescription", "ProductName"):
+                try:
+                    name = win32api.GetFileVersionInfo(str(path), section + field)
+                    if isinstance(name, str):
+                        names.add(name)
+                except (OSError, win32api.error):
+                    continue
+    except (OSError, win32api.error):
+        pass  # Apps without version information can still be named by filename.
+    return {name.strip().casefold() for name in names if name.strip()}
+
+
+def find_document_app(executable, requested_app):
+    """Check that the routed executable belongs to the app the user named."""
+    program = Path(find_app(executable)).resolve()
+    requested = requested_app.strip().casefold()
+    names = _document_app_names(program)
+    # A product commonly drops its publisher prefix in conversation.
+    if requested not in names and not any(name == "microsoft " + requested for name in names):
+        raise ValueError("Name the installed app or give its executable filename.")
+    return program
 
 
 def focus_window(window):
