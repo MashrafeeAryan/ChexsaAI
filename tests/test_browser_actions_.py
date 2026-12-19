@@ -74,6 +74,22 @@ class BrowserActionInputTests(unittest.TestCase):
         write.assert_not_called()
         wait.assert_not_called()
 
+    def test_target_ax_read_selects_only_the_exact_unignored_node(self):
+        from unittest.mock import Mock
+
+        session = Mock()
+        wanted = {"backendDOMNodeId": 2, "name": {"value": "Filter"}}
+        session.send.return_value = {"nodes": [
+            {"backendDOMNodeId": 1, "name": {"value": "Filter"}},
+            {"backendDOMNodeId": 2, "ignored": True},
+            wanted,
+        ]}
+        self.assertIs(browser_._target_ax_node(session, 2), wanted)
+        self.assertIsNone(browser_._target_ax_node(session, 3))
+        session.send.assert_any_call(
+            "Accessibility.getPartialAXTree", {"backendNodeId": 2, "fetchRelatives": False},
+        )
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))

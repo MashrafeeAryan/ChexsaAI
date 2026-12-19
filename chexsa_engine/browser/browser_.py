@@ -448,9 +448,8 @@ def resolve_node(page, backend_node_id):
         ) from None
 
 
-def _verify_label(page, session, target):
-    """Refuse input if the node's role or accessible name changed since the reading."""
-    shown = _observations[page]["observation"]["controls"][target]
+def _target_ax_node(session, target):
+    """Read the exact visible accessibility node for one Chrome target."""
     reply = session.send(
         "Accessibility.getPartialAXTree",
         {"backendNodeId": target, "fetchRelatives": False},
@@ -458,10 +457,19 @@ def _verify_label(page, session, target):
     for node in reply.get("nodes", []):
         if node.get("backendDOMNodeId") != target or node.get("ignored"):
             continue
+        return node
+    return None
+
+
+def _verify_label(page, session, target):
+    """Check the current role and label, then return that exact node's details."""
+    shown = _observations[page]["observation"]["controls"][target]
+    node = _target_ax_node(session, target)
+    if node is not None:
         role = node.get("role", {}).get("value", "").lower()
         name = node.get("name", {}).get("value", "")
         if (role, name) == (shown["role"], shown["name"]):
-            return
+            return node
     raise RuntimeError("The control's role or label changed. Read the page before sending input.")
 
 
