@@ -1100,6 +1100,10 @@ class AgentModelPayloadTests(unittest.TestCase):
             create = client.return_value.chat.completions.create
             for action, valid in (
                 (good, True),
+                ({**good, "verify": {"text": "Ready", "timeout": 2, "finish": True}}, True),
+                ({**good, "verify": {"text": "Ready", "timeout": 10}}, False),
+                ({**good, "verify": None}, False),
+                ({**bad, "verify": {"text": "Ready"}}, False),
                 (bad, False),
                 ({"action": "wait_for", "text": "Ready"}, True),
                 (

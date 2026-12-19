@@ -14,6 +14,7 @@ from chexsa_engine.observations_ import (
     page_context,
     shown_control_ids,
     validate_action_group,
+    validate_batch_verification,
     validate_wait,
 )
 
@@ -385,11 +386,13 @@ def get_reply(message, observation=None, history=None, previous=None):
         return action
     elif (
         action.get("action") == "batch"
-        and set(action) == {"action", "actions"}
+        and set(action) - {"verify"} == {"action", "actions"}
         and observation is not None
     ):
         try:
             validate_action_group(action["actions"], visible_targets)
+            if "verify" in action:
+                validate_batch_verification(action["verify"])
             return action
         except ValueError as error:
             raise RuntimeError(str(error) + " Nothing was run.") from None
