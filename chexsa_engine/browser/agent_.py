@@ -114,6 +114,8 @@ def _record_group_history(entry, planned, progress):
         "remaining": progress["remaining"],
         "stopped": progress["stopped"],
     }
+    if "verification" in progress:
+        entry["result"]["verification"] = progress["verification"]
     return entry["result"]
 
 
@@ -759,6 +761,7 @@ def _run_browser_task(task, browser, resuming=False):
                 observation,
                 lambda: check_cancelled(browser),
                 remember,
+                **({"verify": action["verify"]} if "verify" in action else {}),
             )
             next_observation = group["observation"]
             result = _record_group_history(entry, action["actions"], group)
@@ -795,6 +798,17 @@ def _run_browser_task(task, browser, resuming=False):
         task["scope"] = tuple(
             observation.get(key) for key in ("page_id", "document_id", "url")
         )
+        if action["action"] == "batch" and "verification" in result:
+            verification = result["verification"]
+            if not verification["matched"]:
+                task["status"] = "paused"
+                # Stop here so a missing result cannot trigger a repeat click.
+                return f"The batch ran, but its result could not be verified. {verification['reason']} Use /continue to inspect the page."
+            if action["verify"].get("finish", False):
+                task["status"] = "finished"
+                _save_if_enabled(task, browser)
+                record_outcome("verified")
+                return f"Completed. The page showed “{verification['evidence']}”."
         _save_if_enabled(task, browser)
 
     task["status"] = "paused"

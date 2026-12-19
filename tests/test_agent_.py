@@ -731,6 +731,35 @@ class AgentLoopTests(unittest.TestCase):
         self.assertEqual(next_call[2][-1]["result"]["completed"], 1)
         self.assertEqual(next_call[2][-1]["result"]["remaining"], 1)
 
+    def test_final_batch_finishes_only_after_fresh_confirmation(self):
+        """A verified final group finishes locally; an uncertain click pauses."""
+        actions = [{"action": "click", "backend_node_id": 18}]
+        condition = {"text": "Results ready", "finish": True}
+        for matched in (True, False):
+            with self.subTest(matched=matched):
+                self.tools["get_reply"].reset_mock()
+                self.tools["run_action_group"].reset_mock()
+                self.tools["get_reply"].return_value = {
+                    "action": "batch", "actions": actions, "verify": condition,
+                }
+                self.tools["run_action_group"].return_value = {
+                    "completed": actions,
+                    "remaining": 0,
+                    "stopped": None,
+                    "error": None,
+                    "observation": self.observation,
+                    "verification": {
+                        "matched": matched, "evidence": "Results ready" if matched else None,
+                        "reason": None if matched else "Timed out waiting for the condition.",
+                    },
+                }
+                state = {"playwright": self.connection, "page": self.page}
+                result = agent_.run_agent("Apply the filters", state)
+                self.assertEqual(self.tools["get_reply"].call_count, 1)
+                self.assertEqual(self.tools["run_action_group"].call_args.kwargs["verify"], condition)
+                self.assertEqual(state["last_metrics"]["outcome"], "verified" if matched else "uncertain")
+                self.assertIn("Completed" if matched else "could not be verified", result)
+
     def test_group_history_records_fresh_target_without_rewriting_the_plan(self):
         """The history describes the new ID that the browser actually verified."""
         planned = [
