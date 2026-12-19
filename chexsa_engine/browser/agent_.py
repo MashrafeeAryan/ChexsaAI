@@ -60,6 +60,28 @@ def _simple_open_url(request):
     return None
 
 
+def _document_handoff_request(message):
+    """Read the explicit file and app in a request ending with 'open it in Notepad'."""
+    match = re.search(
+        r'\b(?:and|then)\s+open\s+(?:it|(?:the\s+)?(?:saved\s+|exported\s+)?(?:file|document)'
+        r'|"(?P<quoted>[^"]+\.(?:txt|md|docx))"|(?P<filename>[\w.-]+\.(?:txt|md|docx)))'
+        r'\s+in\s+(?P<app>[\w][\w .()+-]{0,79})[.!?]?\s*$',
+        message, re.IGNORECASE,
+    )
+    if match is None:
+        return None
+
+    destination = match["quoted"] or match["filename"]
+    if destination is None:
+        named = re.findall(
+            r'\b(?:as|to)\s+(?:"([^"]+\.(?:txt|md|docx))"|([\w.-]+\.(?:txt|md|docx)))(?![\w.])',
+            message[:match.start()], re.IGNORECASE,
+        )
+        if len(named) == 1:
+            destination = named[0][0] or named[0][1]
+    return {"app": match["app"].rstrip(" ."), "destination": destination}
+
+
 def run_auto_agent(message, state, browser, desktop):
     """Choose an existing engine and keep that engine's objects in its own state."""
     from chexsa_engine.desktop.desktop_agent_ import run_desktop_agent
@@ -446,7 +468,7 @@ def _open_assignment(browser, url):
     check_cancelled(browser)
 
 
-def _capture_text(task, text):
+def _capture_text(task, text, source=None):
     """Keep a bounded string locally and return only a short handle to the model."""
     if not text.strip():
         return {"reason": "No readable text was found."}
@@ -457,6 +479,8 @@ def _capture_text(task, text):
         return {"reason": "This task already holds three text captures."}
     number = len(artifacts) + 1
     artifacts[number] = text
+    if source:
+        task.setdefault("capture_sources", {})[number] = source
     return {"capture": number, "characters": len(text)}
 
 
@@ -485,6 +509,9 @@ def _save_capture(task, action):
         raise RuntimeError("That file already exists. Choose a new filename.") from None
     # Keep a version locally so a resumed task can distinguish the saved file from edits.
     task.setdefault("file_receipts", {})[path] = sha256(Path(path).read_bytes()).hexdigest()
+    source = task.get("capture_sources", {}).get(action["capture"])
+    if source:
+        task.setdefault("export_sources", {})[path] = source
     return {"saved_path": path, "verified": True}
 
 
@@ -697,9 +724,9 @@ def _run_browser_task(task, browser, resuming=False):
                 record_outcome("verified")
                 return "Created and verified file: " + result["saved_path"]
         elif action["action"] == "capture_page_text":
-            result = _capture_text(task, observation.get("content", ""))
+            result = _capture_text(task, observation.get("content", ""), observation.get("url"))
         elif action["action"] == "capture_selection":
-            result = _capture_text(task, selected_page_text(page))
+            result = _capture_text(task, selected_page_text(page), observation.get("url"))
         elif action["action"] == "inspect_control":
             result = inspect_control(page, observation, action["backend_node_id"])
         elif action["action"] == "read_options":

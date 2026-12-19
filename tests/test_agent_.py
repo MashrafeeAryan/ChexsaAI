@@ -291,6 +291,18 @@ class AgentLoopTests(unittest.TestCase):
         self.tools["click_node"].assert_not_called()
         self.page.goto.assert_not_called()
 
+    def test_document_handoff_identifies_only_an_explicit_file_and_app(self):
+        read = agent_._document_handoff_request
+        self.assertEqual(read("Save results as agenda.txt, then open it in Notepad."), {
+            "app": "Notepad", "destination": "agenda.txt",
+        })
+        self.assertEqual(read('Read the page and open "Team Agenda.docx" in Microsoft Word'), {
+            "app": "Microsoft Word", "destination": "Team Agenda.docx",
+        })
+        for message in ("Open Notepad", "Save the news", "Open it in Notepad",
+                        "Read the page and open it in Notepad & run a command"):
+            self.assertIsNone(read(message))
+
     def test_terminal_auto_accepts_requests_without_opening_an_app_on_start(self):
         """Only the entered request reaches the Auto dispatcher."""
         import cli_
