@@ -353,6 +353,47 @@ class AgentLoopTests(unittest.TestCase):
         self.assertEqual(self.tools["get_reply"].call_count, 2)
         self.assertEqual(state["last_metrics"]["outcome"], "verified")
 
+    def test_handoff_does_not_open_an_old_or_unfinished_export(self):
+        """A finished receipt from a previous task cannot authorize this app launch."""
+        from chexsa_engine.desktop import desktop_
+
+        old_task = {
+            "status": "finished", "file_receipts": {"old.txt": "digest"},
+            "export_sources": {"old.txt": "https://example.test"},
+        }
+        with (
+            patch.object(agent_, "choose_engine", return_value={
+                "mode": "browser_file_desktop", "executable": "notepad.exe",
+            }),
+            patch.object(desktop_, "find_document_app", return_value=Path("notepad.exe")),
+            patch.object(desktop_, "open_saved_document") as launch,
+            patch.object(agent_, "run_agent", return_value="The browser needs more information."),
+        ):
+            result = agent_.run_auto_agent(
+                "Save the article, then open it in Notepad", {}, {"_browser_task": old_task}, {},
+            )
+        self.assertEqual(result, "The browser needs more information.")
+        launch.assert_not_called()
+
+    def test_handoff_keeps_the_saved_file_on_an_unverified_launch(self):
+        """If calling Windows is uncertain, do not try opening a second time."""
+        from chexsa_engine.desktop import desktop_
+
+        task = {
+            "file_receipts": {"saved.txt": "digest"},
+            "export_sources": {"saved.txt": "https://example.test/source"},
+        }
+        state, desktop = {}, {}
+        with (
+            agent_.measure_task(state),
+            patch.object(desktop_, "open_saved_document", side_effect=RuntimeError("fixture")) as launch,
+        ):
+            result = agent_._open_handoff_export(task, state, desktop, Path("notepad.exe"), "Notepad")
+        self.assertIn("Saved saved.txt", result)
+        self.assertEqual(desktop["recent_files"], ["saved.txt"])
+        self.assertEqual(state["last_metrics"]["outcome"], "partial")
+        launch.assert_called_once()
+
     def test_document_handoff_identifies_only_an_explicit_file_and_app(self):
         read = agent_._document_handoff_request
         self.assertEqual(read("Save results as agenda.txt, then open it in Notepad."), {

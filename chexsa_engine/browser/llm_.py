@@ -145,7 +145,7 @@ def choose_engine(request):
                         'text directly to a file. If a request gathers browser material, saves '
                         'one text or Word document, then explicitly opens it in a named app, use '
                         '{"mode":"browser_file_desktop","executable":"notepad.exe"}. Use the actual '
-                        'requested app executable. Ask when unclear. Return one JSON object. '
+                        'requested app executable. Use {"reply":"..."} when unclear or for conversation. '
                         'Do not claim actions ran.'
                     ),
                 },
