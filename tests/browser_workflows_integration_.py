@@ -92,7 +92,7 @@ def choose_actions(view, case):
 
 def run_case(
     page, runtime, name, grouped=False, tokenizer=None, delay=0, *,
-    redraw=False, replan=False, proof=False,
+    redraw=False, replan=False, proof=False, extra_nodes=0,
 ):
     """Run one fixture through the real prompt and executor with scripted model answers."""
     case = CASES[name]
@@ -100,6 +100,14 @@ def run_case(
     page.goto("about:blank")
     page.set_content(FIXTURE.read_text(encoding="utf-8"))
     page.evaluate("delay => window.delay = delay", delay)
+    if extra_nodes:
+        page.evaluate("""count => {
+            const aside = document.createElement('aside');
+            aside.innerHTML = Array.from({length: count}, (_, i) =>
+                '<p>Queue entry ' + i + ' pending review <button>Open entry ' + i + '</button></p>'
+            ).join('');
+            document.body.append(aside);
+        }""", extra_nodes)
     if redraw:
         first, following = list(case["saved"])[:2]
         page.evaluate("""([first, following]) => {
@@ -196,6 +204,35 @@ def run_case(
             len(tokenizer.encode(json.dumps(action)).ids) for action in replies
         )
     return metrics
+
+
+def run_observation_case(page, runtime, extra_nodes, full_polling):
+    """Compare two ways to observe the same delayed, verified browser workflow."""
+    read_page = browser_.read_page
+    poll_page = browser_._poll_page
+    reads = 0
+
+    def count_read(tab):
+        nonlocal reads
+        reads += 1
+        return read_page(tab)
+
+    def poll(*args, probe=None):
+        # The baseline refreshes the full tree every time it polls.
+        return poll_page(*args, probe=None if full_polling else probe)
+
+    with (
+        patch.object(browser_, "read_page", side_effect=count_read),
+        patch.object(agent_, "read_page", side_effect=count_read),
+        patch.object(browser_, "_poll_page", side_effect=poll),
+    ):
+        result = run_case(page, runtime, "filters", grouped=True, delay=650, proof=True, extra_nodes=extra_nodes)
+    return {
+        "page": "large" if extra_nodes else "small",
+        "polling": "full" if full_polling else "light",
+        "full_reads": reads,
+        **result,
+    }
 
 
 def check_form_on_an_unfamiliar_layout(page, runtime):
@@ -836,6 +873,33 @@ def check_local_waits(page):
     )
 
 
+def check_observation_fallbacks(page):
+    """Keep target checks and find accessibility text the light probe cannot see."""
+    page.goto("about:blank")
+    page.set_content('<button id="result" aria-label="Waiting"></button>')
+    before = browser_.read_page(page)
+    page.evaluate("""setTimeout(() => {
+        document.querySelector('#result').setAttribute('aria-label', 'Accessible result');
+    }, 100)""")
+    waited = browser_.wait_for_page(page, {
+        "action": "wait_for", "text": "Accessible result", "timeout": 1,
+    }, before)
+    assert waited["matched"] and not browser_._text_wait_probe(page, "Accessible result")
+
+    page.set_content('<label><input id="filter" type="checkbox">Filter</label>')
+    before = browser_.read_page(page)
+    target = next(iter(before["controls"]))
+    page.locator("#filter").evaluate("node => node.setAttribute('aria-label', 'Different filter')")
+    try:
+        browser_.set_checked(page, before, target, True)
+    except RuntimeError as error:
+        assert "label changed" in str(error)
+    else:
+        raise AssertionError("A renamed checkbox received a write.")
+    assert not page.locator("#filter").is_checked()
+    print("PASS: full observations find accessibility-only evidence and renamed checkboxes stay untouched.")
+
+
 def run_recovery_case(page, runtime, mode, tokenizer=None, legacy=False, replay=False):
     """Count the interrupted attempt too, then recover on fresh observed targets.
 
@@ -1027,6 +1091,7 @@ def main():
         action="store_true",
         help="For an archived baseline only: reissue the lost original request.",
     )
+    parser.add_argument("--read-benchmark", action="store_true", help="Compare full and light Chrome polling.")
     parser.add_argument("--proof-only", action="store_true", help="Compare separate waits with verified batches.")
     parser.add_argument("--redraw-only", action="store_true", help="Compare local redraw recovery with replanning.")
     parser.add_argument("--quiet", action="store_true", help="Run checks without printing benchmark measurements.")
@@ -1049,6 +1114,15 @@ def main():
         )
         try:
             page = context.new_page()
+            if args.read_benchmark:
+                for iteration in range(args.repeat):
+                    for extra_nodes in (0, 800):
+                        policies = (True, False) if iteration % 2 == 0 else (False, True)
+                        for full_polling in policies:
+                            stats = run_observation_case(page, runtime, extra_nodes, full_polling)
+                            if not args.quiet:
+                                print(json.dumps({"run": iteration + 1, **stats}), flush=True)
+                return
             if args.proof_only:
                 for iteration in range(args.repeat):
                     for name, delay in (("profile", 0), ("filters", 400)):
@@ -1112,6 +1186,7 @@ def main():
                 check_uncertain_recovery(page, runtime)
                 check_local_waits(page)
                 check_batch_confirmation_guards(page)
+                check_observation_fallbacks(page)
                 delayed = run_case(page, runtime, "filters", grouped=True, delay=400)
                 assert delayed["model_calls"] == 3
                 verified = run_case(page, runtime, "filters", grouped=True, delay=400, proof=True)
