@@ -4,9 +4,9 @@ Chexsa uses plain functions and dictionaries. Select a manual engine or use
 Auto in the desktop app, with `python cli_.py auto`, or with
 `python voice_.py auto`. A request of the form `Open https://example.com/`
 opens directly and checks the actual destination. Otherwise, one model
-decision selects the browser or Windows engine. Both engines retain their
-own state. A request uses one engine at a time. In manual modes, the request
-goes directly to the selected engine. For an existing editable install,
+decision selects the browser, Windows, or a browser-to-file-to-Windows task.
+Both engines retain their own state. In manual modes, the request goes directly
+to the selected engine. For an existing editable install,
 refresh the launcher after pulling this change with
 `python -m pip install --no-deps -e .`. The browser engine can pass captured
 page text to the local file engine without sending the full export through
@@ -33,6 +33,22 @@ cli_.py: user request
 Browser code lives in [`chexsa_engine/browser/`](chexsa_engine/browser/).
 Windows and screenshot code lives in [`chexsa_engine/desktop/`](chexsa_engine/desktop/).
 See the [file guide](file_use.md) for where to start reading each engine.
+
+## Open a browser export in Windows
+
+In Auto mode, ask for a browser document and name the Windows app in the same
+request. For example, "Read my workshop page, save a checklist as workshop.docx,
+then open it in Microsoft Word."
+
+Chexsa saves the requested text or checklist as `.txt`, `.md`, or `.docx`. The file
+path and a receipt for its contents go to the Windows step. Chexsa checks that
+the saved file still matches that receipt and that the named app displays its
+document window. If Windows cannot confirm the launch, the saved file is
+available to open yourself.
+
+Run `python tests/desktop_actions_integration_.py --handoff` on Windows with
+Notepad and Word installed. The test uses two isolated website fixtures and
+opens disposable files in the actual apps.
 
 ## Browser efficiency
 
