@@ -155,6 +155,20 @@ class BrowserActionInputTests(unittest.TestCase):
         self.assertIn(".includes", javascript)
         self.assertEqual(phrase, "result ready")
 
+    def test_state_probe_requests_confirmation_for_changed_or_missing_targets(self):
+        from unittest.mock import Mock
+
+        page = Mock()
+        session = Mock()
+        browser_._observations[page] = {"session": session}
+        self.addCleanup(browser_._observations.pop, page, None)
+        live = {"properties": [{"name": "disabled", "value": {"value": True}}]}
+        with patch.object(browser_, "_target_ax_node", side_effect=[live, live, None]) as node:
+            self.assertFalse(browser_._state_wait_probe(page, 2, "enabled"))
+            self.assertTrue(browser_._state_wait_probe(page, 2, "disabled"))
+            self.assertTrue(browser_._state_wait_probe(page, 2, "enabled"))
+        node.assert_called_with(session, 2)
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))

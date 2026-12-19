@@ -1229,6 +1229,20 @@ def _text_wait_probe(page, expected):
     )
 
 
+def _wait_state_matches(states, expected):
+    """Compare the requested state consistently in a probe and a full reading."""
+    if expected in ("enabled", "disabled"):
+        return bool(states.get("disabled")) == (expected == "disabled")
+    return states.get("checked") is (expected == "checked")
+
+
+def _state_wait_probe(page, target, expected):
+    """Ask Chrome about one node. A missing node needs a full reading."""
+    session = _observations[page]["session"]
+    node = _target_ax_node(session, target)
+    return node is None or _wait_state_matches(_ax_states(node), expected)
+
+
 def _batch_text_evidence(reading, expected):
     """Find one full page text entry, ignoring case and extra whitespace."""
     expected = " ".join(expected.split()).casefold()
@@ -1264,13 +1278,12 @@ def wait_for_page(page, action, observation, check_cancel=None):
         control = current["controls"].get(action["backend_node_id"])
         if control is None:
             return False, "The waiting target disappeared. Review the fresh reading."
-        if action["state"] in ("enabled", "disabled"):
-            return bool(control["states"].get("disabled")) == (action["state"] == "disabled"), None
-        checked = control["states"].get("checked")
-        expected = (True, "true") if action["state"] == "checked" else (False, "false")
-        return checked in expected, None
+        return _wait_state_matches(control["states"], action["state"]), None
 
-    probe = (lambda: _text_wait_probe(page, action["text"])) if "text" in action else None
+    def probe():
+        if "text" in action:
+            return _text_wait_probe(page, action["text"])
+        return _state_wait_probe(page, action["backend_node_id"], action["state"])
     current, matched, reason = _poll_page(
         page, observation, observation, action.get("timeout", 3), match, check_cancel, probe=probe,
     )
