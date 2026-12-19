@@ -90,7 +90,10 @@ def choose_actions(view, case):
     return actions
 
 
-def run_case(page, runtime, name, grouped=False, tokenizer=None, delay=0, *, redraw=False, replan=False):
+def run_case(
+    page, runtime, name, grouped=False, tokenizer=None, delay=0, *,
+    redraw=False, replan=False, proof=False,
+):
     """Run one fixture through the real prompt and executor with scripted model answers."""
     case = CASES[name]
     # The same URL keeps path lengths from biasing the old-versus-new token counts.
@@ -118,6 +121,8 @@ def run_case(page, runtime, name, grouped=False, tokenizer=None, delay=0, *, red
             planned.extend(choose_actions(payload["page"], case))
         if grouped and not replies:
             action = {"action": "batch", "actions": planned}
+            if proof:
+                action["verify"] = {"text": case["evidence"], "timeout": 2, "finish": True}
         elif grouped and redraw and not page.evaluate("window.submissions"):
             completed = payload["previous_actions"][-1]["result"]["completed"]
             assert completed == 1
@@ -153,11 +158,16 @@ def run_case(page, runtime, name, grouped=False, tokenizer=None, delay=0, *, red
         client.return_value.chat.completions.create.side_effect = choose
         result = agent_.run_agent(request, browser_state)
     elapsed = perf_counter() - started
-    assert result == "Fixture verified"
     assert browser_state["last_metrics"]["model_calls"] == len(replies)
-    assert len(replies) == (
-        3 if grouped and (delay or (redraw and replan)) else 2 if grouped else len(planned) + 1
-    )
+    if proof:
+        assert result.startswith("Completed.") and case["evidence"] in result, result
+        assert browser_state["last_metrics"]["outcome"] == "verified"
+        assert len(replies) == 1
+    else:
+        assert result == "Fixture verified"
+        assert len(replies) == (
+            3 if grouped and (delay or (redraw and replan)) else 2 if grouped else len(planned) + 1
+        )
     assert page.evaluate("window.saved") == case["saved"]
     assert page.evaluate("window.submissions") == 1
     assert page.evaluate("window.wrongClicks") == 0
@@ -169,7 +179,7 @@ def run_case(page, runtime, name, grouped=False, tokenizer=None, delay=0, *, red
         "replan": replan,
         "field_writes": field_writes,
         "verified": True,
-        "mode": "grouped" if grouped else "single",
+        "mode": "verified_batch" if proof else "grouped" if grouped else "single",
         "model_calls": len(replies),
         "input_characters": sum(
             len(message["content"]) for messages in payloads for message in messages
@@ -984,6 +994,7 @@ def main():
         action="store_true",
         help="For an archived baseline only: reissue the lost original request.",
     )
+    parser.add_argument("--proof-only", action="store_true", help="Compare separate waits with verified batches.")
     parser.add_argument("--redraw-only", action="store_true", help="Compare local redraw recovery with replanning.")
     parser.add_argument("--quiet", action="store_true", help="Run checks without printing benchmark measurements.")
     args = parser.parse_args()
@@ -1005,6 +1016,16 @@ def main():
         )
         try:
             page = context.new_page()
+            if args.proof_only:
+                for iteration in range(args.repeat):
+                    for name, delay in (("profile", 0), ("filters", 400)):
+                        for proof in ((False, True) if iteration % 2 == 0 else (True, False)):
+                            stats = run_case(
+                                page, runtime, name, grouped=True, tokenizer=tokenizer, delay=delay, proof=proof,
+                            )
+                            if not args.quiet:
+                                print(json.dumps({"run": iteration + 1, **stats}), flush=True)
+                return
             if args.redraw_only:
                 for iteration in range(args.repeat):
                     for name in ("profile", "filters"):
@@ -1059,8 +1080,10 @@ def main():
                 check_local_waits(page)
                 delayed = run_case(page, runtime, "filters", grouped=True, delay=400)
                 assert delayed["model_calls"] == 3
+                verified = run_case(page, runtime, "filters", grouped=True, delay=400, proof=True)
+                assert verified["model_calls"] == 1
                 print(
-                    "PASS: delayed search/filter outcome uses one local wait decision."
+                    "PASS: a verified delayed filter result completes with one decision."
                 )
         finally:
             context.close()
