@@ -1124,6 +1124,14 @@ class AgentModelPayloadTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         llm_.get_reply("Continue", observation)
 
+    def test_completion_instructions_only_appear_with_browser_actions(self):
+        """The planner sees how to ask for fresh final evidence."""
+        connected = llm_.browser_prompt({}, [], "")
+        self.assertIn('"verify":', connected)
+        self.assertIn('after the final action', connected)
+        self.assertIn('entire request', connected)
+        self.assertNotIn('"verify":', llm_.browser_prompt(None, [], ""))
+
     def test_start_prompt_only_lists_actions_available_without_a_page(self):
         """Show page tools once the model has a page it can act on."""
         environment = {
