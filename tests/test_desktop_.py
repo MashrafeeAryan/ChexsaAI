@@ -38,6 +38,39 @@ def test_document_launch_waits_for_a_matching_window_and_honors_stop():
     assert check.call_count >= 3
 
 
+def test_verified_document_open_checks_file_and_passes_separate_windows_arguments():
+    """A handoff keeps spaces in filenames and ignores a matching window already open."""
+    from hashlib import sha256
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as folder:
+        path = Path(folder).resolve() / "Team notes.txt"
+        path.write_text("Agenda", encoding="utf-8")
+        digest = sha256(path.read_bytes()).hexdigest()
+        program = Path(folder).resolve() / "Text Viewer.exe"
+        old, replacement = Mock(handle=20), Mock(handle=21)
+        for item in (old, replacement):
+            item.window_text.return_value = "Team notes.txt - Text Viewer"
+
+        def launch(command, *, ready, check_cancel):
+            assert command == f'"{program}" "{path}"'
+            assert not ready(old) and ready(replacement)
+            return replacement
+
+        with (
+            patch.object(desktop_, "Desktop", return_value=Mock(windows=Mock(return_value=[old]))),
+            patch.object(desktop_, "process_module", return_value=str(program)),
+            patch.object(desktop_, "open_app", side_effect=launch) as open_app,
+        ):
+            check = Mock()
+            assert desktop_.open_saved_document(program, str(path), digest, check) is replacement
+            path.write_text("Changed", encoding="utf-8")
+            with unittest.TestCase().assertRaisesRegex(ValueError, "changed"):
+                desktop_.open_saved_document(program, str(path), digest, check)
+            open_app.assert_called_once()
+
+
 def test_window_selection():
     "Checks that the correct app window is chosen and ambiguous matches are rejected."
     cases = ("direct", "loading", "handoff", "ambiguous", "missing")
@@ -394,6 +427,7 @@ def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_document_app_must_match_the_requested_name,
         test_document_launch_waits_for_a_matching_window_and_honors_stop,
+        test_verified_document_open_checks_file_and_passes_separate_windows_arguments,
         test_window_selection, test_invalid_launches,
         test_read_window_controls, test_read_window_unavailable,
         test_toggle_control_verifies_a_known_state, test_select_control_verifies_the_exact_item,

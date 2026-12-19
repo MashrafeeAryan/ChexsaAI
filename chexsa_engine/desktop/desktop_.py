@@ -1,5 +1,6 @@
 """Open Windows apps and read their visible controls."""
 
+from chexsa_engine.files_ import matches_file_receipt
 from chexsa_engine.task_metrics_ import time_step
 from chexsa_engine.observations_ import control_details
 
@@ -9,6 +10,7 @@ from pathlib import Path  # Gets filenames and checks whether a file exists.
 
 import re
 import shlex  # Separates a program path from any startup options.
+from subprocess import list2cmdline
 from shutil import which  # Finds programs in the folders listed in PATH.
 import win32api
 import winreg  # Windows keeps registered app paths here.
@@ -610,6 +612,46 @@ def find_document_app(executable, requested_app):
     if requested not in names and not any(name == "microsoft " + requested for name in names):
         raise ValueError("Name the installed app or give its executable filename.")
     return program
+
+
+def _window_shows_document(window, program, path):
+    """Look for the filename in a window owned by the named executable."""
+    try:
+        owner = Path(process_module(window.process_id())).name.casefold()
+        if owner != program.name.casefold():
+            return False
+        title = window.window_text().strip().casefold()
+    except (OSError, ProcessNotFoundError, COMError):
+        return False
+    names = (path.name.casefold(), path.stem.casefold())
+    return any(
+        title == name or title.startswith((name + " - ", name + " – ", name + " — ", name + " ["))
+        for name in names
+    )
+
+
+@time_step("document_open")
+def open_saved_document(program, name, digest, check_cancel):
+    """Open a verified text or Word file and check its new Windows document window."""
+    path = Path(name)
+    if path.suffix.casefold() not in (".txt", ".md", ".docx") or not matches_file_receipt(name, digest):
+        raise ValueError("The exported document changed or is no longer available.")
+
+    check_cancel()
+    # An unrelated open window with the same title cannot verify a new launch.
+    existing = {
+        window.handle for window in Desktop(backend="uia").windows(visible_only=True)
+        if _window_shows_document(window, program, path)
+    }
+    window = open_app(
+        list2cmdline([str(program), str(path)]),
+        ready=lambda item: item.handle not in existing and _window_shows_document(item, program, path),
+        check_cancel=check_cancel,
+    )
+    check_cancel()
+    if not matches_file_receipt(name, digest):
+        raise RuntimeError("The document changed while Windows was opening it.")
+    return window
 
 
 def focus_window(window):
