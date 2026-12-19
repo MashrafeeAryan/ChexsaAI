@@ -49,20 +49,23 @@ def open_app(executable, *, ready=None, check_cancel=None):
             check_cancel()
         # Find only windows belonging to the process we just opened.
         windows = desktop.windows(process=app.process)
+        if ready is not None:
+            windows = [window for window in windows if ready(window)]
 
-        if not windows and not app.is_process_running():
+        if not windows and (ready is not None or not app.is_process_running()):
 
             # Some launchers exit after handing the app to another process.
             # Match the exact program filename, never just a similar window title.
             for window in desktop.windows():
                 try:
-                    if Path(process_module(window.process_id())).name.casefold() == program:
+                    if (
+                        Path(process_module(window.process_id())).name.casefold() == program
+                        and (ready is None or ready(window))
+                    ):
                         windows.append(window)
                 except (OSError, ProcessNotFoundError):
                     continue  # A window may close while we are checking it.
 
-        if ready is not None:
-            windows = [window for window in windows if ready(window)]
         if len(windows) == 1:
             return windows[0]
 

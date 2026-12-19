@@ -26,11 +26,13 @@ def test_document_launch_waits_for_a_matching_window_and_honors_stop():
     app, desktop = Mock(), Mock()
     app.process = 11
     waiting, matching = Mock(), Mock()
-    desktop.windows.side_effect = [[waiting], [waiting, matching]]
+    app.is_process_running.return_value = True
+    desktop.windows.side_effect = [[waiting], [waiting], [waiting], [waiting, matching]]
     check = Mock()
     with (
         patch.object(desktop_, "Application", return_value=Mock(start=Mock(return_value=app))),
         patch.object(desktop_, "Desktop", return_value=desktop),
+        patch.object(desktop_, "process_module", return_value="example.exe"),
         patch.object(desktop_, "sleep"),
     ):
         assert desktop_.open_app("example.exe", ready=lambda window: window is matching,
