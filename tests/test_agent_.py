@@ -197,6 +197,21 @@ class AgentLoopTests(unittest.TestCase):
         self.assertEqual(self.tools["get_reply"].call_count, 2)
         self.assertEqual(self.tools["get_reply"].call_args.kwargs["export"], {"destination": "notes.txt"})
 
+    def test_handoff_can_save_a_derived_document_with_the_same_source_receipt(self):
+        """A checklist can use the page's facts while keeping the source available."""
+        state = {"playwright": object(), "page": self.page}
+        url = "https://example.test/agenda"
+        self.tools["read_page"].return_value = {"content": "Agenda reminder", "url": url}
+        self.tools["get_reply"].side_effect = [
+            {"action": "capture_page_text"},
+            {"action": "save_capture", "capture": 1, "path": "agenda.txt", "draft": "- [ ] Review agenda"},
+        ]
+        with TemporaryDirectory() as folder, patch("chexsa_engine.files_.OUTPUT_DIR", Path(folder)):
+            agent_.run_agent("Make agenda.txt", state, export={})
+            path = Path(folder).resolve() / "agenda.txt"
+            self.assertEqual(path.read_text(encoding="utf-8"), "- [ ] Review agenda")
+            self.assertEqual(state["_browser_task"]["export_sources"], {str(path): url})
+
     def test_save_page_capture_directly_without_sending_content_back(self):
         """The file engine receives the local text. The model sees a saved path."""
         state = {"playwright": object(), "page": self.page}

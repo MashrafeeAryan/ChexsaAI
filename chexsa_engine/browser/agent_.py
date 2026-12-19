@@ -491,6 +491,14 @@ def _save_capture(task, action):
     text = task.get("artifacts", {}).get(action["capture"])
     if text is None:
         raise RuntimeError("Capture the text in this task before saving it.")
+    if "draft" in action:
+        draft = action["draft"]
+        if (
+            "handoff_export" not in task or not isinstance(draft, str)
+            or not draft.strip() or len(draft) > 16_000
+        ):
+            raise RuntimeError("Give a short document based on the captured page.")
+        text = draft
     target = Path(action["path"])
     if target.suffix.lower() not in (".txt", ".md", ".docx"):
         raise RuntimeError("Save captured text to a .txt, .md, or .docx file.")

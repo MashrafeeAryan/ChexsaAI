@@ -226,6 +226,7 @@ def get_reply(message, observation=None, history=None, previous=None, *, export=
                     "content": browser_prompt(observation, history, descriptions) + (
                         "\nFor this export use capture_page_text or capture_selection, then save_capture."
                         "\nExample: {\"action\":\"save_capture\",\"capture\":1,\"path\":\"notes.txt\"}."
+                        "\nCopy captured text directly. For a requested summary or checklist, add draft with text grounded in the page."
                         if export is not None and observation is not None else ""
                     ),
                 },
@@ -379,14 +380,20 @@ def get_reply(message, observation=None, history=None, previous=None, *, export=
         {"action": "go_back"}, {"action": "go_forward"}, {"action": "list_tabs"}, {"action": "close_tab"}
     ) and observation is not None:
         return action
-    elif action.get("action") == "save_capture" and set(action) in (
-        {"action", "capture", "path"}, {"action", "capture", "path", "finish"},
-    ):
+    elif action.get("action") == "save_capture" and set(action) - {"finish", "draft"} == {
+        "action", "capture", "path",
+    }:
         number, path = action["capture"], action["path"]
         if (
             observation is not None and type(number) is int and 1 <= number <= 3
             and isinstance(path, str) and path.strip()
             and type(action.get("finish", False)) is bool
+            and (
+                "draft" not in action or (
+                    export is not None and isinstance(action["draft"], str)
+                    and action["draft"].strip() and len(action["draft"]) <= 16_000
+                )
+            )
         ):
             return action
     elif action in ({"action": "capture_page_text"}, {"action": "capture_selection"}) and observation is not None:
