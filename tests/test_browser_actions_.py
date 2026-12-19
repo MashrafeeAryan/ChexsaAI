@@ -144,6 +144,17 @@ class BrowserActionInputTests(unittest.TestCase):
         self.assertEqual(probe.call_count, 2)
         read.assert_called_once_with(page)
 
+    def test_rendered_text_probe_returns_only_a_hint(self):
+        from unittest.mock import Mock
+
+        page = Mock()
+        page.evaluate.return_value = True
+        self.assertTrue(browser_._text_wait_probe(page, "  Result   READY "))
+        javascript, phrase = page.evaluate.call_args.args
+        self.assertIn("innerText", javascript)
+        self.assertIn(".includes", javascript)
+        self.assertEqual(phrase, "result ready")
+
     def test_group_scope_rejects_each_kind_of_navigation(self):
         before = {"page_id": 1, "document_id": 2, "url": "https://example.test"}
         self.assertTrue(browser_._same_group_page(before, before.copy()))

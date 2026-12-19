@@ -1220,6 +1220,15 @@ def _poll_page(page, reading, scope, timeout, match, check_cancel, *, probe=None
         refresh_at = monotonic() + 0.35
 
 
+def _text_wait_probe(page, expected):
+    """Check rendered text in Chrome and bring back one boolean."""
+    phrase = " ".join(expected.split()).lower()
+    return page.evaluate(
+        r"""phrase => (document.body?.innerText || '').replace(/\s+/g, ' ').toLowerCase().includes(phrase)""",
+        phrase,
+    )
+
+
 def _batch_text_evidence(reading, expected):
     """Find one full page text entry, ignoring case and extra whitespace."""
     expected = " ".join(expected.split()).casefold()
@@ -1261,8 +1270,9 @@ def wait_for_page(page, action, observation, check_cancel=None):
         expected = (True, "true") if action["state"] == "checked" else (False, "false")
         return checked in expected, None
 
+    probe = (lambda: _text_wait_probe(page, action["text"])) if "text" in action else None
     current, matched, reason = _poll_page(
-        page, observation, observation, action.get("timeout", 3), match, check_cancel,
+        page, observation, observation, action.get("timeout", 3), match, check_cancel, probe=probe,
     )
     return {"matched": bool(matched), "reason": reason, "observation": current}
 
