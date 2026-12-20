@@ -670,8 +670,32 @@ def _named_text_request(request):
     return []
 
 
+_LOCAL_STATE_ACTIONS = {
+    "toggle_control": ("checked", {"check": True, "uncheck": False}, ("CheckBox",)),
+}
+
+
+def _local_state_completion(request, observation, name, arguments):
+    """Match a named checkbox and the requested state, for example Uncheck "Alerts"."""
+    flag, verbs, roles = _LOCAL_STATE_ACTIONS[name]
+    match = re.fullmatch(r'([a-z]+) "([^"\r\n]+)"[.!]?', request.strip(), re.I)
+    if not match:
+        return []
+
+    verb, label = match.groups()
+    desired = verbs.get(verb.lower())
+    target = _named_control(observation, label, roles)
+    if desired is None or target is None or tuple(arguments["node_id"]) != target[0]:
+        return []
+    if arguments[flag] is not desired:
+        return []
+    return [(label, target, roles, desired)]
+
+
 def _local_completion(request, observation, name, arguments):
-    """Make a check only when the action covers every named field and exact value."""
+    """Make a check only when the action matches the whole named request."""
+    if name in _LOCAL_STATE_ACTIONS:
+        return _local_state_completion(request, observation, name, arguments)
     if name not in ("type_text", "type_fields"):
         return []
 
@@ -694,14 +718,20 @@ def _local_completion(request, observation, name, arguments):
     return checks if len({target for _, target, _, _ in checks}) == len(fields) else []
 
 
-def _verify_local_completion(before, after, checks):
-    """Read all the named fields again after the last action."""
+def _verify_local_completion(before, after, name, checks):
+    """Read all the requested values or control states again after the action."""
     if before["window_id"] != after["window_id"]:
         raise RuntimeError("The window changed. Completion could not be verified.")
-    for label, target, roles, text in checks:
+    for label, target, roles, expected in checks:
         if _named_control(after, label, roles) != target:
             raise RuntimeError("The target changed. Completion could not be verified.")
-        _read_matching_text(after, target[0], text)
+        if name in _LOCAL_STATE_ACTIONS:
+            flag = _LOCAL_STATE_ACTIONS[name][0]
+            actual = inspect_control(after, target[0])["state"]
+            if actual.get("disabled") or actual.get(flag) is not expected:
+                raise RuntimeError("The control state did not match the request. Completion could not be verified.")
+        else:
+            _read_matching_text(after, target[0], expected)
     labels = ", ".join(json.dumps(label, ensure_ascii=False) for label, _, _, _ in checks)
     return f"Updated and verified {labels}."
 
@@ -1070,7 +1100,7 @@ def _run_desktop_request(request, state):
         ):
             check_cancelled(state)
             after = group_reading if group_reading is not None else _observe(state)
-            message = _verify_local_completion(observation, after, local_proof)
+            message = _verify_local_completion(observation, after, name, local_proof)
             check_cancelled(state)
             record_outcome("verified")
             return message

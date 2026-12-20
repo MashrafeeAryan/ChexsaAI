@@ -811,8 +811,31 @@ def test_final_field_group_checks_all_values_after_the_last_write():
             tools["get_desktop_action"].assert_called_once()
 
 
+def test_exact_checkbox_request_requires_a_fresh_native_state():
+    """Check and uncheck can finish directly, unless Windows reports a different state."""
+    reading = {"window_id": (42,), "elements": '[1] CheckBox "Alerts"'}
+    for verb, desired, actual in (("Check", True, True), ("Uncheck", False, False), ("Check", True, False)):
+        action = {"tool": "toggle_control", "arguments": {"node_id": [1], "checked": desired}}
+        with (
+            patch.object(agent, "_observe", side_effect=[reading, dict(reading)]),
+            patch.object(agent, "get_desktop_action", return_value=action) as choose,
+            patch.object(agent, "toggle_control", return_value={"checked": desired, "verified": True}) as toggle,
+            patch.object(agent, "inspect_control", return_value={"state": {"checked": actual}}) as inspect,
+        ):
+            state = {"window": object()}
+            if actual is desired:
+                assert agent.run_desktop_agent(f'{verb} "Alerts"', state) == 'Updated and verified "Alerts".'
+            else:
+                with unittest.TestCase().assertRaisesRegex(RuntimeError, "state did not match"):
+                    agent.run_desktop_agent(f'{verb} "Alerts"', state)
+            choose.assert_called_once()
+            toggle.assert_called_once_with(reading, [1], desired)
+            inspect.assert_called_once_with(reading, (1,))
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_exact_checkbox_request_requires_a_fresh_native_state,
         test_final_field_group_checks_all_values_after_the_last_write,
         test_exact_text_request_finishes_after_fresh_read_back,
         test_exact_text_completion_requires_the_named_field_and_value,
