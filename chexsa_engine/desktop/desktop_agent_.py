@@ -662,27 +662,48 @@ def _named_control(observation, label, roles):
     return matches[0] if len(matches) == 1 else None
 
 
+def _named_text_request(request):
+    """Read one to four exact pairs, like Fill "Name" with "Ada" and "City" with "Oslo"."""
+    pair = r'"([^"\r\n]+)" (?:to|with) "([^"\r\n]*)"'
+    if re.fullmatch(rf"(?:set|fill) {pair}(?: and {pair}){{0,3}}[.!]?", request.strip(), re.I):
+        return re.findall(pair, request, re.I)
+    return []
+
+
 def _local_completion(request, observation, name, arguments):
-    """Plan a final check for an exact request, such as Set "Body" to "Hello"."""
-    match = re.fullmatch(r'(?:set|fill) "([^"\r\n]+)" (?:to|with) "([^"\r\n]*)"[.!]?', request.strip(), re.I)
-    if name != "type_text" or not match:
-        return None
+    """Make a check only when the action covers every named field and exact value."""
+    if name not in ("type_text", "type_fields"):
+        return []
 
-    label, text = match.groups()
-    roles = ("Edit", "Document", "ComboBox")
-    target = _named_control(observation, label, roles)
-    if target is None or tuple(arguments["node_id"]) != target[0] or arguments["text"] != text:
-        return None
-    return label, target, roles, text
+    pairs = _named_text_request(request)
+    fields = arguments["fields"] if name == "type_fields" else [arguments]
+    if len(pairs) != len(fields):
+        return []
+
+    roles = ("Edit", "Document", "ComboBox") if name == "type_text" else ("Edit", "Document")
+    checks = []
+    for label, text in pairs:
+        target = _named_control(observation, label, roles)
+        if target is None or not any(
+            tuple(field["node_id"]) == target[0] and field["text"] == text for field in fields
+        ):
+            return []
+        checks.append((label, target, roles, text))
+
+    # Every action target must be covered by the request, even if a label is repeated.
+    return checks if len({target for _, target, _, _ in checks}) == len(fields) else []
 
 
-def _verify_local_completion(before, after, proof):
-    """Use the fresh window to check the same control and its final value."""
-    label, target, roles, text = proof
-    if before["window_id"] != after["window_id"] or _named_control(after, label, roles) != target:
-        raise RuntimeError("The target changed. Completion could not be verified.")
-    _read_matching_text(after, target[0], text)
-    return f'Updated and verified "{label}".'
+def _verify_local_completion(before, after, checks):
+    """Read all the named fields again after the last action."""
+    if before["window_id"] != after["window_id"]:
+        raise RuntimeError("The window changed. Completion could not be verified.")
+    for label, target, roles, text in checks:
+        if _named_control(after, label, roles) != target:
+            raise RuntimeError("The target changed. Completion could not be verified.")
+        _read_matching_text(after, target[0], text)
+    labels = ", ".join(json.dumps(label, ensure_ascii=False) for label, _, _, _ in checks)
+    return f"Updated and verified {labels}."
 
 
 def _read_matching_text(observation, node_id, text, expected_words=None):
@@ -1043,9 +1064,13 @@ def _run_desktop_request(request, state):
         else:
             raise RuntimeError("Unsupported desktop action. Nothing was run.")
 
-        if local_proof and not (name == "type_text" and result.startswith("Nothing typed:")):
+        if (
+            local_proof and not pending_fields
+            and not (name == "type_text" and result.startswith("Nothing typed:"))
+        ):
             check_cancelled(state)
-            message = _verify_local_completion(observation, _observe(state), local_proof)
+            after = group_reading if group_reading is not None else _observe(state)
+            message = _verify_local_completion(observation, after, local_proof)
             check_cancelled(state)
             record_outcome("verified")
             return message

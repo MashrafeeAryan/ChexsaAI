@@ -777,11 +777,43 @@ def test_exact_text_completion_requires_the_named_field_and_value():
         (request, dict(reading, elements=reading["elements"] + '\n[2] Edit "Body"'), action),
         (request, dict(reading, unavailable_controls=1), action),
     ):
-        assert agent._local_completion(goal, observed, "type_text", arguments) is None
+        assert not agent._local_completion(goal, observed, "type_text", arguments)
+
+
+def test_final_field_group_checks_all_values_after_the_last_write():
+    """Changing the first field during the second write prevents local success."""
+    before = {
+        "window_id": (42,), "controls": {(1,): object(), (2,): object()},
+        "elements": '[1] Edit "Name"\n[2] Edit "City"',
+    }
+    after = dict(before)
+    fields = [{"node_id": [2], "text": "Oslo"}, {"node_id": [1], "text": "Ada"}]
+    request = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+    for current_name in ("Ada", "Changed"):
+        with ExitStack() as stack:
+            tools = _tools(stack)
+            tools["_observe"].return_value = before
+            tools["get_desktop_action"].return_value = {
+                "tool": "type_fields", "arguments": {"fields": fields},
+            }
+            group = stack.enter_context(patch.object(agent, "_type_field_group", return_value=(fields, after)))
+            tools["read_text"].side_effect = [current_name, "Oslo"]
+            state = {"window": object()}
+            if current_name == "Ada":
+                assert agent.run_desktop_agent(request, state) == 'Updated and verified "Name", "City".'
+                assert tools["read_text"].call_count == 2
+                assert state["last_metrics"]["outcome"] == "verified"
+            else:
+                with unittest.TestCase().assertRaisesRegex(RuntimeError, "changed after typing"):
+                    agent.run_desktop_agent(request, state)
+                assert state["last_metrics"]["outcome"] == "failed"
+            group.assert_called_once()
+            tools["get_desktop_action"].assert_called_once()
 
 
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_final_field_group_checks_all_values_after_the_last_write,
         test_exact_text_request_finishes_after_fresh_read_back,
         test_exact_text_completion_requires_the_named_field_and_value,
         test_completion_reads_current_text_with_normalized_breaks,
