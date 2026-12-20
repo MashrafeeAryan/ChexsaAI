@@ -457,8 +457,14 @@ def toggle_control(observation, node_id, checked):
     _observations.pop(observation["window_id"], None)
     try:
         toggle.Toggle()
-        if toggle.CurrentToggleState == desired:
-            return {"checked": checked, "verified": True}
+        # Some apps update the state after Toggle returns. Only repeat the reading.
+        deadline = monotonic() + 0.5
+        while True:
+            if toggle.CurrentToggleState == desired:
+                return {"checked": checked, "verified": True}
+            if monotonic() >= deadline:
+                break
+            sleep(0.025)
     except (COMError, OSError):
         pass
     raise RuntimeError("The toggle outcome could not be verified. Read the window before trying again.")

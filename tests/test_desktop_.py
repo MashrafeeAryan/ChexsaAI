@@ -333,6 +333,25 @@ def test_toggle_control_verifies_a_known_state():
         desktop_.toggle_control(reading, node, False)
 
 
+def test_toggle_control_waits_for_state_without_toggling_again():
+    """A delayed update is read again, and an unchanged state times out."""
+    for updates in (True, False):
+        reading, control = _reading()
+        toggle = control.iface_toggle
+        toggle.CurrentToggleState = 0
+        node = next(iter(reading["controls"]))
+        with (
+            patch.object(desktop_, "monotonic", side_effect=[0, 0.025, 0.5]),
+            patch.object(desktop_, "sleep", side_effect=lambda _: setattr(toggle, "CurrentToggleState", int(updates))),
+        ):
+            if updates:
+                assert desktop_.toggle_control(reading, node, True)["verified"]
+            else:
+                with unittest.TestCase().assertRaisesRegex(RuntimeError, "outcome could not be verified"):
+                    desktop_.toggle_control(reading, node, True)
+        toggle.Toggle.assert_called_once_with()
+
+
 def test_select_control_verifies_the_exact_item():
     """Selection is checked through the control, without another click."""
     reading, control = _reading("ListItem")
@@ -432,6 +451,7 @@ def load_tests(loader, tests, pattern):
         test_verified_document_open_checks_file_and_passes_separate_windows_arguments,
         test_window_selection, test_invalid_launches,
         test_read_window_controls, test_read_window_unavailable,
+        test_toggle_control_waits_for_state_without_toggling_again,
         test_toggle_control_verifies_a_known_state, test_select_control_verifies_the_exact_item,
         test_find_open_app_matches_full_program_path,
         test_expand_control_checks_the_pattern_state, test_inspect_disabled_control_without_sending_input,
