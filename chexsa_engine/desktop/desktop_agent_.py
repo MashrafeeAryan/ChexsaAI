@@ -644,6 +644,47 @@ def _observe(state):
         sleep(0.2)
 
 
+def _named_control(observation, label, roles):
+    """Find one exact, enabled label in the full window reading."""
+    if observation.get("unavailable_controls", 0):
+        return None  # An unreadable control could have the same label.
+
+    name = json.dumps(label, ensure_ascii=False)
+    matches = []
+    for line in observation["elements"].splitlines():
+        target, _, description = line.partition("] ")
+        role, _, detail = description.partition(" ")
+        if role not in roles or not (detail == name or detail.startswith(name + " | ")):
+            continue
+        if detail.startswith(name + " | disabled") or " with this label" in detail[len(name):]:
+            return None
+        matches.append((tuple(json.loads(target + "]")), role))
+    return matches[0] if len(matches) == 1 else None
+
+
+def _local_completion(request, observation, name, arguments):
+    """Plan a final check for an exact request, such as Set "Body" to "Hello"."""
+    match = re.fullmatch(r'(?:set|fill) "([^"\r\n]+)" (?:to|with) "([^"\r\n]*)"[.!]?', request.strip(), re.I)
+    if name != "type_text" or not match:
+        return None
+
+    label, text = match.groups()
+    roles = ("Edit", "Document", "ComboBox")
+    target = _named_control(observation, label, roles)
+    if target is None or tuple(arguments["node_id"]) != target[0] or arguments["text"] != text:
+        return None
+    return label, target, roles, text
+
+
+def _verify_local_completion(before, after, proof):
+    """Use the fresh window to check the same control and its final value."""
+    label, target, roles, text = proof
+    if before["window_id"] != after["window_id"] or _named_control(after, label, roles) != target:
+        raise RuntimeError("The target changed. Completion could not be verified.")
+    _read_matching_text(after, target[0], text)
+    return f'Updated and verified "{label}".'
+
+
 def _read_matching_text(observation, node_id, text, expected_words=None):
     """Read the current field and check its text and any requested word count."""
     expected = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -795,6 +836,13 @@ def _run_desktop_request(request, state):
         signature = (action, observation["elements"] if observation else None)
         if signature == last:
             raise RuntimeError("The model repeated an action without a visible change. Stopped before repeating input.")
+
+        local_proof = None
+        # Read-only steps preserve the selected window and its requested goal.
+        if observation is not None and all(
+            step["tool"] in ("observe", "find_controls", "inspect_control") for step in history
+        ):
+            local_proof = _local_completion(request, observation, name, arguments)
 
         group_reading = None
         # STEP 4: Run the chosen tool in the matching branch below.
@@ -994,6 +1042,13 @@ def _run_desktop_request(request, state):
                 result += f" Word count: {count}."
         else:
             raise RuntimeError("Unsupported desktop action. Nothing was run.")
+
+        if local_proof and not (name == "type_text" and result.startswith("Nothing typed:")):
+            check_cancelled(state)
+            message = _verify_local_completion(observation, _observe(state), local_proof)
+            check_cancelled(state)
+            record_outcome("verified")
+            return message
 
         # Keep only the latest rejected draft so the model can fix its word count.
         for entry in history:

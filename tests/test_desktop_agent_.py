@@ -746,8 +746,44 @@ def test_completion_reads_current_text_with_normalized_breaks():
             agent._read_matching_text(reading, [1], "One\rthree")
 
 
+def test_exact_text_request_finishes_after_fresh_read_back():
+    """A named field and literal value can finish on the same decision as the write."""
+    reading = {"window_id": (42,), "elements": '[1] Edit "Body"'}
+    after = dict(reading)
+    state = {"window": object()}
+    with ExitStack() as stack:
+        tools = _tools(stack)
+        tools["_observe"].side_effect = [reading, after]
+        tools["get_desktop_action"].return_value = {
+            "tool": "type_text", "arguments": {"node_id": [1], "text": "Hello"},
+        }
+        tools["read_text"].return_value = "Hello"
+        assert agent.run_desktop_agent('Set "Body" to "Hello"', state) == 'Updated and verified "Body".'
+        tools["type_text"].assert_called_once_with(reading, [1], "Hello")
+        tools["read_text"].assert_called_once_with(after, (1,))
+        tools["get_desktop_action"].assert_called_once()
+    assert state["last_metrics"]["outcome"] == "verified"
+
+
+def test_exact_text_completion_requires_the_named_field_and_value():
+    """Extra instructions, wrong values, and ambiguous controls keep the original flow."""
+    action = {"node_id": [1], "text": "Hello"}
+    reading = {"window_id": (42,), "elements": '[1] Edit "Body"'}
+    request = 'Set "Body" to "Hello"'
+    for goal, observed, arguments in (
+        (request + " and save", reading, action),
+        (request, reading, dict(action, node_id=[2])),
+        (request, reading, dict(action, text="Other")),
+        (request, dict(reading, elements=reading["elements"] + '\n[2] Edit "Body"'), action),
+        (request, dict(reading, unavailable_controls=1), action),
+    ):
+        assert agent._local_completion(goal, observed, "type_text", arguments) is None
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_exact_text_request_finishes_after_fresh_read_back,
+        test_exact_text_completion_requires_the_named_field_and_value,
         test_completion_reads_current_text_with_normalized_breaks,
         test_busy_window_keeps_changes_and_can_find_hidden_duplicates,
         test_csv_tool_reads_a_named_file_without_opening_a_window,
