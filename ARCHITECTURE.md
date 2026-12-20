@@ -106,6 +106,16 @@ window again after each write and stops before another field if the window
 or its targets change. An interrupted group does not count as completion
 until its remaining fields are checked.
 
+Chexsa can finish simple named requests after it reads the result back from
+Windows. Try `Set "Name" to "Ada"`, `Fill "Name" with "Ada" and "City" with "Oslo"`,
+or `Check "Alerts"` in the selected window. It can also check native selections
+and expanded or collapsed controls. Each quoted name must be unique among
+eligible controls. The final read must show the same window and controls.
+
+For a group, the final read checks every requested value, including fields
+written before the last one. Requests with extra steps use the regular loop.
+Saving a file requires separate evidence from the file itself.
+
 ## Continuing a browser request
 
 - Enter **`/continue`** (or `/resume`) after Stop, an API error, or the decision limit.

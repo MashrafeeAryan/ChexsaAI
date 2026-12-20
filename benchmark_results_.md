@@ -377,3 +377,32 @@ Counts use a local GPT-OSS tokenizer and include the replanning calls.
 Times cover Chrome and the scripted agent loop. Live inference time and
 reasoning tokens were outside this measurement. Separate guard checks stopped
 on ambiguous changes, cancellation, a second redraw, and an uncertain click.
+
+## Finish verified Windows requests locally
+
+Both versions verified 20 of 25 runs, safely blocked all five read-only
+attempts, and left other fixture controls unchanged. There were no false
+successes in the blocked runs. Each row covers five paired runs.
+
+| Case | Input tokens, before → after | Output tokens, before → after | Decision calls, before → after | Median local time in ms, before → after |
+| --- | ---: | ---: | ---: | ---: |
+| One field | 20,615 → 10,210 | 270 → 150 | 10 → 5 | 500.6 → 493.9 |
+| Two fields | 20,790 → 10,275 | 400 → 280 | 10 → 5 | 1071.9 → 1027.9 |
+| Checkbox | 20,575 → 10,180 | 260 → 140 | 10 → 5 | 295.0 → 355.9 |
+| Request with another step | 31,360 → 31,360 | 410 → 410 | 15 → 15 | 733.5 → 733.0 |
+| Read-only field | 10,215 → 10,215 | 155 → 155 | 5 → 5 | 152.9 → 130.6 |
+| **Total** | **103,555 → 72,240** | **1,495 → 1,135** | **50 → 35** | |
+
+Eligible requests used **50.3% fewer total text tokens**. Across all runs,
+including the multi-step flow and failed attempts, total text tokens fell
+**30.2%**. The fresh checkbox check added about 61 ms locally. Local time
+improved for the one- and two-field cases.
+
+The baseline uses the desktop controller at `ffb8e62`. Both versions use the
+same Windows action code with the delayed checkbox fix, so the comparison
+isolates when the controller finishes. The run used real Windows controls,
+scripted decisions, and the local GPT-OSS tokenizer. Input counts include
+messages and tool definitions. Output counts cover scripted tool calls.
+Server formatting, reasoning tokens, and live API latency are unmeasured.
+
+Run with `python tests/desktop_actions_integration_.py --completion-benchmark --baseline ffb8e62 --tokenizer PATH`.
