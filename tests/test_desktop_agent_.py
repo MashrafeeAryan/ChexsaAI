@@ -833,8 +833,29 @@ def test_exact_checkbox_request_requires_a_fresh_native_state():
             inspect.assert_called_once_with(reading, (1,))
 
 
+def test_selection_and_expansion_need_the_exact_state_on_the_same_control():
+    """Select, expand, and collapse use fresh state from the intended native control."""
+    for verb, tool, role, flag, value, arguments in (
+        ("Select", "select_control", "TabItem", "selected", True, {"node_id": [1]}),
+        ("Expand", "expand_control", "TreeItem", "expanded", True, {"node_id": [1], "expanded": True}),
+        ("Collapse", "expand_control", "TreeItem", "expanded", False, {"node_id": [1], "expanded": False}),
+    ):
+        before = {"window_id": (9,), "elements": f'[1] {role} "Details"'}
+        proof = agent._local_completion(f'{verb} "Details"', before, tool, arguments)
+        assert proof
+        with patch.object(agent, "inspect_control", return_value={"state": {flag: value}}) as inspect:
+            replaced = dict(before, elements=f'[2] {role} "Details"')
+            with unittest.TestCase().assertRaisesRegex(RuntimeError, "target changed"):
+                agent._verify_local_completion(before, replaced, tool, proof)
+            inspect.assert_not_called()
+            assert agent._verify_local_completion(before, dict(before), tool, proof) == 'Updated and verified "Details".'
+            inspect.assert_called_once()
+        assert not agent._local_completion(f'{verb} "Details" and save', before, tool, arguments)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_selection_and_expansion_need_the_exact_state_on_the_same_control,
         test_exact_checkbox_request_requires_a_fresh_native_state,
         test_final_field_group_checks_all_values_after_the_last_write,
         test_exact_text_request_finishes_after_fresh_read_back,

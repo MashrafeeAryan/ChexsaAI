@@ -672,11 +672,17 @@ def _named_text_request(request):
 
 _LOCAL_STATE_ACTIONS = {
     "toggle_control": ("checked", {"check": True, "uncheck": False}, ("CheckBox",)),
+    "select_control": (
+        "selected", {"select": True}, ("ListItem", "TreeItem", "TabItem", "RadioButton", "DataItem"),
+    ),
+    "expand_control": (
+        "expanded", {"expand": True, "collapse": False}, ("ComboBox", "TreeItem", "MenuItem"),
+    ),
 }
 
 
 def _local_state_completion(request, observation, name, arguments):
-    """Match a named checkbox and the requested state, for example Uncheck "Alerts"."""
+    """Match the named control and state, for example Expand "Details"."""
     flag, verbs, roles = _LOCAL_STATE_ACTIONS[name]
     match = re.fullmatch(r'([a-z]+) "([^"\r\n]+)"[.!]?', request.strip(), re.I)
     if not match:
@@ -687,7 +693,8 @@ def _local_state_completion(request, observation, name, arguments):
     target = _named_control(observation, label, roles)
     if desired is None or target is None or tuple(arguments["node_id"]) != target[0]:
         return []
-    if arguments[flag] is not desired:
+    # Select has no state argument. Its only possible request is selected=True.
+    if name != "select_control" and arguments[flag] is not desired:
         return []
     return [(label, target, roles, desired)]
 
