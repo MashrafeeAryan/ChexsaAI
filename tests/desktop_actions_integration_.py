@@ -45,11 +45,22 @@ def fixture():
     child = win32con.WS_CHILD | win32con.WS_VISIBLE | win32con.WS_TABSTOP
     for number, x in ((101, 20), (102, 180)):
         win32gui.CreateWindow("BUTTON", "Write", child, x, 20, 130, 35, root, number, definition.hInstance, None)
+    completion = "--completion-fixture" in sys.argv
     for number, y, flags in ((201, 80, 0), (202, 180, win32con.ES_READONLY)):
-        win32gui.CreateWindow("EDIT", "Old content", child | win32con.WS_BORDER | win32con.ES_MULTILINE | flags,
+        if completion:
+            label = {201: "Name", 202: "City"}[number]
+            win32gui.CreateWindow("STATIC", label, child, 20, y - 22, 150, 20, root, number + 200,
+                                  definition.hInstance, None)
+            flags = 0
+        # Single-line fields expose a native value, so this benchmark needs no keyboard focus.
+        layout = 0 if completion else win32con.ES_MULTILINE
+        win32gui.CreateWindow("EDIT", "Old content", child | win32con.WS_BORDER | layout | flags,
             20, y, 530, 70, root, number, definition.hInstance, None)
     win32gui.CreateWindow("STATIC", "0,0", win32con.WS_CHILD | win32con.WS_VISIBLE,
         20, 265, 200, 30, root, 301, definition.hInstance, None)
+    if completion:
+        win32gui.CreateWindow("BUTTON", "Alerts", child | win32con.BS_AUTOCHECKBOX, 240, 265, 150, 25,
+                              root, 302, definition.hInstance, None)
     if "--visual-fixture" in sys.argv:
         from os import getpid
 
@@ -479,6 +490,142 @@ def test_document_handoffs(*, compare=False, repeat=1, tokenizer=None):
                     win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
 
 
+def measure_local_completion(engine, window, handle, request, steps, expected, tokenizer, *, read_only=False):
+    """Run scripted choices on real controls, then check their values outside Chexsa."""
+    import json
+    import os
+    from time import perf_counter
+    from types import SimpleNamespace
+    from unittest.mock import Mock, patch
+
+    name, city, box = (win32gui.GetDlgItem(handle, number) for number in (201, 202, 302))
+    for edit in (name, city):
+        win32gui.SendMessage(edit, win32con.WM_SETTEXT, 0, "Old content")
+    win32gui.SendMessage(city, win32con.EM_SETREADONLY, int(read_only), 0)
+    win32gui.SendMessage(box, win32con.BM_SETCHECK, win32con.BST_UNCHECKED, 0)
+    initial = read_window(window)
+    ids = {control.element_info.automation_id: list(node) for node, control in initial["controls"].items()}
+    choices = {
+        "text": ("type_text", {"node_id": ids["201"], "text": "Ada"}),
+        "city": ("type_text", {"node_id": ids["202"], "text": "Oslo"}),
+        "fields": ("type_fields", {"fields": [
+            {"node_id": ids["201"], "text": "Ada"}, {"node_id": ids["202"], "text": "Oslo"},
+        ]}),
+        "check": ("toggle_control", {"node_id": ids["302"], "checked": True}),
+        "reply": ("reply", {"text": "Finished and verified.", "done": True}),
+    }
+    remaining = iter(steps)
+    calls = []
+
+    def choose(**kwargs):
+        """Keep only the fixture request and its scripted tool call for token counting."""
+        tool, arguments = choices[next(remaining)]
+        call = {"name": tool, "arguments": json.dumps(arguments, ensure_ascii=False)}
+        calls.append((
+            json.dumps({"messages": kwargs["messages"], "tools": kwargs["tools"]}, ensure_ascii=False),
+            json.dumps(call, ensure_ascii=False),
+        ))
+        return SimpleNamespace(choices=[SimpleNamespace(
+            message=SimpleNamespace(tool_calls=[SimpleNamespace(function=SimpleNamespace(**call))]),
+        )])
+
+    client = Mock()
+    client.chat.completions.create.side_effect = choose
+    state = {"window": window, "process_id": window.process_id()}
+    error = None
+    with patch.object(engine, "_client", client), patch.dict(os.environ, {"LLM_MODEL": "fixture"}):
+        start = perf_counter()
+        try:
+            engine.run_desktop_agent(request, state)
+        except RuntimeError as failure:
+            error = str(failure)
+        elapsed = perf_counter() - start
+
+    actual = (_edit_text(name), _edit_text(city), win32gui.SendMessage(box, win32con.BM_GETCHECK, 0, 0))
+    outcome = state["last_metrics"]["outcome"]
+    assert actual == expected, (request, actual, expected, error)
+    assert client.chat.completions.create.call_count == len(calls)
+    if read_only:
+        assert error and "read-only" in error and outcome == "failed", (error, outcome)
+    else:
+        assert error is None, (request, error)
+
+    return {
+        "calls": len(calls),
+        "seconds": elapsed,
+        "native_local_finish": outcome == "verified",
+        "input_tokens": sum(len(tokenizer.encode(entry[0]).ids) for entry in calls),
+        "output_tokens": sum(len(tokenizer.encode(entry[1]).ids) for entry in calls),
+    }
+
+
+def completion_benchmark_cli():
+    """Compare a specified Git version and current code on the same Windows fixture."""
+    import argparse
+    import json
+    from statistics import median
+    from types import ModuleType
+    from tokenizers import Tokenizer
+    from chexsa_engine.desktop import desktop_agent_ as current
+
+    parser = argparse.ArgumentParser(description="Measure verified Windows completion with scripted choices.")
+    parser.add_argument("--completion-benchmark", action="store_true")
+    parser.add_argument("--baseline", required=True, help="Git commit before local Windows completion")
+    parser.add_argument("--tokenizer", type=Path, required=True)
+    parser.add_argument("--repeat", type=int, choices=range(1, 21), default=5)
+    args = parser.parse_args()
+    tokenizer = Tokenizer.from_file(str(args.tokenizer))
+
+    baseline = ModuleType("before_desktop_completion")
+    path = "chexsa_engine/desktop/desktop_agent_.py"
+    code = subprocess.check_output(["git", "show", f"{args.baseline}:{path}"], cwd=Path(__file__).resolve().parents[1])
+    exec(compile(code, f"{args.baseline}:{path}", "exec"), baseline.__dict__)
+
+    cases = [
+        ("text", 'Set "Name" to "Ada"', ["text", "reply"], ("Ada", "Old content", 0)),
+        ("fields", 'Fill "Name" with "Ada" and "City" with "Oslo"', ["fields", "reply"], ("Ada", "Oslo", 0)),
+        ("checkbox", 'Check "Alerts"', ["check", "reply"], ("Old content", "Old content", 1)),
+        ("extra step", 'Set "Name" to "Ada" and then check "Alerts"', ["text", "check", "reply"], ("Ada", "Old content", 1)),
+        ("read-only", 'Set "City" to "Oslo"', ["city", "reply"], ("Old content", "Old content", 0)),
+    ]
+    with subprocess.Popen(
+        [sys.executable, __file__, "--completion-fixture"],
+        stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
+    ) as process:
+        try:
+            handle = int(process.stdout.readline())
+            window = Desktop(backend="uia").window(handle=handle).wrapper_object()
+            for case, request, steps, expected in cases:
+                versions = [("baseline", baseline), ("current", current)]
+                samples = {name: [] for name, _ in versions}
+                for index in range(args.repeat):
+                    order = versions if index % 2 == 0 else versions[::-1]
+                    for version, engine in order:
+                        sample = measure_local_completion(
+                            engine, window, handle, request, steps, expected, tokenizer, read_only=case == "read-only",
+                        )
+                        samples[version].append(sample)
+
+                for version, results in samples.items():
+                    early = version == "current" and case in ("text", "fields", "checkbox")
+                    expected_calls = 1 if early or case == "read-only" else len(steps)
+                    assert all(result["calls"] == expected_calls for result in results), results
+                    assert all(result["native_local_finish"] is early for result in results), results
+                    print(json.dumps({
+                        "case": case, "version": version, "runs": len(results),
+                        "verified_successes": 0 if case == "read-only" else len(results),
+                        "blocked_failures": len(results) if case == "read-only" else 0,
+                        "wrong_targets": 0,
+                        "totals": {
+                            key: sum(result[key] for result in results)
+                            for key in ("calls", "input_tokens", "output_tokens")
+                        },
+                        "median_ms": round(1000 * median(result["seconds"] for result in results), 1),
+                    }), flush=True)
+        finally:
+            process.terminate()
+
+
 def handoff_cli():
     """Choose a smoke test or matched handoff measurement."""
     import argparse
@@ -498,9 +645,11 @@ def handoff_cli():
 
 
 if __name__ == "__main__":
-    if "--handoff" in sys.argv or "--handoff-benchmark" in sys.argv:
+    if "--completion-benchmark" in sys.argv:
+        completion_benchmark_cli()
+    elif "--handoff" in sys.argv or "--handoff-benchmark" in sys.argv:
         handoff_cli()
-    elif "--fixture" in sys.argv:
+    elif "--fixture" in sys.argv or "--completion-fixture" in sys.argv:
         fixture()
     elif "--visual" in sys.argv:
         test_visual_window()
