@@ -433,7 +433,7 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
     if (
         observation is not None
         and len(re.findall(r"(?m)^\[[^\n]+?\] (Edit|Document) ", observation["elements"])) >= 2
-        and not re.search(r"\b\d+[ -]+words?\b", request, re.I)
+        and (_named_text_request(request) or not re.search(r"\b\d+[ -]+words?\b", request, re.I))
     ):
         tools = [*tools, _tool(
             "type_fields",
@@ -738,17 +738,17 @@ def _verify_local_completion(before, after, name, checks):
             if actual.get("disabled") or actual.get(flag) is not expected:
                 raise RuntimeError("The control state did not match the request. Completion could not be verified.")
         else:
-            _read_matching_text(after, target[0], expected)
+            _read_matching_text(after, target[0], expected, allow_paragraph_mark=target[1] == "Document")
     labels = ", ".join(json.dumps(label, ensure_ascii=False) for label, _, _, _ in checks)
     return f"Updated and verified {labels}."
 
 
-def _read_matching_text(observation, node_id, text, expected_words=None):
+def _read_matching_text(observation, node_id, text, expected_words=None, *, allow_paragraph_mark=True):
     """Read the current field and check its text and any requested word count."""
     expected = text.replace("\r\n", "\n").replace("\r", "\n")
     actual = read_text(observation, node_id)
     # Some editors include their final paragraph break in the reading.
-    if actual not in (expected, expected + "\n"):
+    if actual != expected and not (allow_paragraph_mark and actual == expected + "\n"):
         raise RuntimeError("The document changed after typing. Completion could not be verified.")
     if expected_words is not None and len(actual.split()) != expected_words:
         raise RuntimeError("The document word count does not match the request.")
@@ -816,7 +816,8 @@ def _run_desktop_request(request, state):
 
     # Recognize a requested count such as "300 words" before entering any text.
     # re.I ignores letter case; the pattern finds numbers before "word" or "words".
-    counts = re.findall(r"\b(\d+)[ -]+words?\b", request, re.I)
+    # A literal field value like "100 words" is text to enter, not a length limit.
+    counts = [] if _named_text_request(request) else re.findall(r"\b(\d+)[ -]+words?\b", request, re.I)
     expected_words = int(counts[0]) if len(counts) == 1 else None
     needs_text = expected_words is not None or re.search(
         r"\b(write|type|enter|fill|essay|draft)\b", request, re.I

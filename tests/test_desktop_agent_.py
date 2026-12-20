@@ -853,8 +853,60 @@ def test_selection_and_expansion_need_the_exact_state_on_the_same_control():
         assert not agent._local_completion(f'{verb} "Details" and save', before, tool, arguments)
 
 
+def test_literal_words_in_a_named_field_are_not_a_length_rule():
+    """A value that says '100 words' must be entered exactly as written."""
+    reading = {"window_id": (42,), "elements": '[1] Edit "Body"'}
+    with ExitStack() as stack:
+        tools = _tools(stack)
+        tools["_observe"].return_value = reading
+        tools["get_desktop_action"].return_value = {
+            "tool": "type_text", "arguments": {"node_id": [1], "text": "100 words"},
+        }
+        tools["read_text"].return_value = "100 words"
+        assert agent.run_desktop_agent('Set "Body" to "100 words"', {"window": object()})
+        tools["type_text"].assert_called_once_with(reading, [1], "100 words")
+        tools["get_desktop_action"].assert_called_once()
+        tools["get_desktop_action"].reset_mock()
+        tools["read_text"].return_value = "100 words\n"
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "changed after typing"):
+            agent.run_desktop_agent('Set "Body" to "100 words"', {"window": object()})
+        tools["get_desktop_action"].assert_called_once()
+
+
+def test_local_completion_respects_cancel_during_final_read():
+    """Stop wins if the user cancels while Windows is checking the result."""
+    reading = {"window_id": (42,), "elements": '[1] Edit "Body"'}
+    state = {"window": object()}
+    stopped = False
+
+    def cancel_during_read(observation, node_id):
+        nonlocal stopped
+        stopped = True
+        return "Hello"
+
+    def check(state):
+        if stopped:
+            raise InterruptedError("Cancelled")
+
+    with ExitStack() as stack:
+        tools = _tools(stack)
+        stack.enter_context(patch.object(agent, "check_cancelled", side_effect=check))
+        tools["_observe"].return_value = reading
+        tools["get_desktop_action"].return_value = {
+            "tool": "type_text", "arguments": {"node_id": [1], "text": "Hello"},
+        }
+        tools["read_text"].side_effect = cancel_during_read
+        with unittest.TestCase().assertRaises(InterruptedError):
+            agent.run_desktop_agent('Set "Body" to "Hello"', state)
+        tools["get_desktop_action"].assert_called_once()
+        tools["type_text"].assert_called_once()
+    assert state["last_metrics"]["outcome"] == "cancelled"
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_literal_words_in_a_named_field_are_not_a_length_rule,
+        test_local_completion_respects_cancel_during_final_read,
         test_selection_and_expansion_need_the_exact_state_on_the_same_control,
         test_exact_checkbox_request_requires_a_fresh_native_state,
         test_final_field_group_checks_all_values_after_the_last_write,
