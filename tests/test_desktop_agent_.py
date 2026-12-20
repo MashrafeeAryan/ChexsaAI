@@ -735,8 +735,20 @@ def test_disabled_duplicate_stops_a_group_before_the_first_write():
     type_field.assert_not_called()
 
 
+def test_completion_reads_current_text_with_normalized_breaks():
+    """Match line breaks and allow the final paragraph mark some editors add."""
+    reading = object()
+    with patch.object(agent, "read_text", return_value="One\ntwo\n"):
+        agent._read_matching_text(reading, [1], "One\r\ntwo", 2)
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "word count"):
+            agent._read_matching_text(reading, [1], "One\rtwo", 3)
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "changed after typing"):
+            agent._read_matching_text(reading, [1], "One\rthree")
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_completion_reads_current_text_with_normalized_breaks,
         test_busy_window_keeps_changes_and_can_find_hidden_duplicates,
         test_csv_tool_reads_a_named_file_without_opening_a_window,
         test_csv_continuation_rejects_a_changed_file,

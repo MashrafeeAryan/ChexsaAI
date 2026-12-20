@@ -644,6 +644,17 @@ def _observe(state):
         sleep(0.2)
 
 
+def _read_matching_text(observation, node_id, text, expected_words=None):
+    """Read the current field and check its text and any requested word count."""
+    expected = text.replace("\r\n", "\n").replace("\r", "\n")
+    actual = read_text(observation, node_id)
+    # Some editors include their final paragraph break in the reading.
+    if actual not in (expected, expected + "\n"):
+        raise RuntimeError("The document changed after typing. Completion could not be verified.")
+    if expected_words is not None and len(actual.split()) != expected_words:
+        raise RuntimeError("The document word count does not match the request.")
+
+
 def _type_field_group(fields, initial, state):
     """Fill independent fields and stop when later targets or the window change."""
     _validate_field_group(fields, initial["controls"])
@@ -775,12 +786,9 @@ def _run_desktop_request(request, state):
                     if verified_write is None:
                         raise RuntimeError("The requested writing has not been entered and verified.")
 
-                    # Read the editor again in case its text changed after typing.
-                    actual = read_text(observation, verified_write["node_id"])
-                    if actual not in (verified_write["text"], verified_write["text"] + "\n"):
-                        raise RuntimeError("The document changed after typing. Completion could not be verified.")
-                    if expected_words is not None and len(actual.split()) != expected_words:
-                        raise RuntimeError("The document word count does not match the request.")
+                    _read_matching_text(
+                        observation, verified_write["node_id"], verified_write["text"], expected_words,
+                    )
             return arguments["text"]
 
         # The same decision on the same window reading means no visible progress.
@@ -965,7 +973,7 @@ def _run_desktop_request(request, state):
                 final = completed[-1]
                 verified_write = {
                     "node_id": final["node_id"],
-                    "text": final["text"].replace("\r\n", "\n").replace("\r", "\n"),
+                    "text": final["text"],
                 }
             result = {"verified": len(completed), "remaining": len(fields) - len(completed)}
 
@@ -981,7 +989,7 @@ def _run_desktop_request(request, state):
                     pending_fields.pop(target)
                 verified_write = {
                     "node_id": arguments["node_id"],
-                    "text": arguments["text"].replace("\r\n", "\n").replace("\r", "\n"),
+                    "text": arguments["text"],
                 }
                 result += f" Word count: {count}."
         else:
