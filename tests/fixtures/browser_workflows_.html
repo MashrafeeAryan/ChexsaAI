@@ -43,9 +43,12 @@
     event.preventDefault();
     window.submissions += 1;
     window.saved = Object.fromEntries(['search', 'location'].map(id => [id, document.getElementById(id).value]));
-    setTimeout(() => {
+    const showResults = () => {
       document.querySelector('#status').textContent = 'Matching records ready';
-    }, window.delay);
+    };
+    // Match the profile fixture: only tests that request a delay use a timer.
+    if (window.delay) setTimeout(showResults, window.delay);
+    else showResults();
   });
   document.querySelector('#name').addEventListener('input', () => {
     const next = document.querySelector('#email');
