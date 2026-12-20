@@ -42,6 +42,7 @@ from chexsa_engine.desktop.desktop_ import (
     focus_control,
     open_app,
     press_key,
+    read_control_state,
     read_selection,
     scroll_control,
     read_text,
@@ -734,8 +735,7 @@ def _verify_local_completion(before, after, name, checks):
             raise RuntimeError("The target changed. Completion could not be verified.")
         if name in _LOCAL_STATE_ACTIONS:
             flag = _LOCAL_STATE_ACTIONS[name][0]
-            actual = inspect_control(after, target[0])["state"]
-            if actual.get("disabled") or actual.get(flag) is not expected:
+            if read_control_state(after, target[0], flag) is not expected:
                 raise RuntimeError("The control state did not match the request. Completion could not be verified.")
         else:
             _read_matching_text(after, target[0], expected, allow_paragraph_mark=target[1] == "Document")

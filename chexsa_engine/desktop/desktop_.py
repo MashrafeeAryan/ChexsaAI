@@ -272,6 +272,26 @@ def read_selection(observation, node_id):
     return {"text": text[:4000], "more": len(text) > 4000 or len(parts) < ranges.Length}
 
 
+# Each state is read from the matching Windows accessibility interface.
+_CONTROL_STATES = {
+    "checked": ("iface_toggle", "CurrentToggleState"),
+    "selected": ("iface_selection_item", "CurrentIsSelected"),
+    "expanded": ("iface_expand_collapse", "CurrentExpandCollapseState"),
+}
+
+
+@time_step("observation")
+def read_control_state(observation, node_id, flag):
+    """Read one native state for a checked target, without inspecting unrelated interfaces."""
+    control = _get_control(observation, node_id)
+    interface, prop = _CONTROL_STATES[flag]
+    try:
+        value = getattr(getattr(control, interface), prop)
+    except (NoPatternInterfaceError, COMError, OSError):
+        return None
+    return bool(value) if value in (0, 1) else None
+
+
 @time_step("observation")
 def inspect_control(observation, node_id):
     """Use the actual UI Automation patterns to describe what a control can do."""

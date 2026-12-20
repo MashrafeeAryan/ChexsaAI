@@ -352,6 +352,15 @@ def test_toggle_control_waits_for_state_without_toggling_again():
         toggle.Toggle.assert_called_once_with()
 
 
+def test_read_control_state_returns_only_a_known_value():
+    """A mixed Windows state cannot prove that a checkbox is checked or unchecked."""
+    reading, control = _reading("CheckBox")
+    node = next(iter(reading["controls"]))
+    for native, expected in ((0, False), (1, True), (2, None)):
+        control.iface_toggle.CurrentToggleState = native
+        assert desktop_.read_control_state(reading, node, "checked") is expected
+
+
 def test_select_control_verifies_the_exact_item():
     """Selection is checked through the control, without another click."""
     reading, control = _reading("ListItem")
@@ -451,6 +460,7 @@ def load_tests(loader, tests, pattern):
         test_verified_document_open_checks_file_and_passes_separate_windows_arguments,
         test_window_selection, test_invalid_launches,
         test_read_window_controls, test_read_window_unavailable,
+        test_read_control_state_returns_only_a_known_value,
         test_toggle_control_waits_for_state_without_toggling_again,
         test_toggle_control_verifies_a_known_state, test_select_control_verifies_the_exact_item,
         test_find_open_app_matches_full_program_path,

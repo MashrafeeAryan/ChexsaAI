@@ -820,7 +820,7 @@ def test_exact_checkbox_request_requires_a_fresh_native_state():
             patch.object(agent, "_observe", side_effect=[reading, dict(reading)]),
             patch.object(agent, "get_desktop_action", return_value=action) as choose,
             patch.object(agent, "toggle_control", return_value={"checked": desired, "verified": True}) as toggle,
-            patch.object(agent, "inspect_control", return_value={"state": {"checked": actual}}) as inspect,
+            patch.object(agent, "read_control_state", return_value=actual) as inspect,
         ):
             state = {"window": object()}
             if actual is desired:
@@ -830,7 +830,7 @@ def test_exact_checkbox_request_requires_a_fresh_native_state():
                     agent.run_desktop_agent(f'{verb} "Alerts"', state)
             choose.assert_called_once()
             toggle.assert_called_once_with(reading, [1], desired)
-            inspect.assert_called_once_with(reading, (1,))
+            inspect.assert_called_once_with(reading, (1,), "checked")
 
 
 def test_selection_and_expansion_need_the_exact_state_on_the_same_control():
@@ -843,13 +843,13 @@ def test_selection_and_expansion_need_the_exact_state_on_the_same_control():
         before = {"window_id": (9,), "elements": f'[1] {role} "Details"'}
         proof = agent._local_completion(f'{verb} "Details"', before, tool, arguments)
         assert proof
-        with patch.object(agent, "inspect_control", return_value={"state": {flag: value}}) as inspect:
+        with patch.object(agent, "read_control_state", return_value=value) as inspect:
             replaced = dict(before, elements=f'[2] {role} "Details"')
             with unittest.TestCase().assertRaisesRegex(RuntimeError, "target changed"):
                 agent._verify_local_completion(before, replaced, tool, proof)
             inspect.assert_not_called()
             assert agent._verify_local_completion(before, dict(before), tool, proof) == 'Updated and verified "Details".'
-            inspect.assert_called_once()
+            inspect.assert_called_once_with(dict(before), (1,), flag)
         assert not agent._local_completion(f'{verb} "Details" and save', before, tool, arguments)
 
 
