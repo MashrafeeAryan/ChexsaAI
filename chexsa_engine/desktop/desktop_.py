@@ -233,22 +233,27 @@ def _get_control(observation, node_id, *, require_enabled=True):
     if control is None:
         raise RuntimeError("This control was not in the window reading.")
 
-    try:
-        window = observation["window"]
-        if not window.is_visible() or tuple(window.element_info.runtime_id or ()) != observation["window_id"]:
-            raise RuntimeError("The observed window is no longer available.")
+    _check_live_control(
+        observation["window"], observation["window_id"], control, node_id, require_enabled=require_enabled,
+    )
+    return control
 
-        # Make sure this is still the same control in the same window.
+
+def _check_live_control(window, window_id, control, node_id, *, require_enabled=True):
+    """Check live identity and window ownership before using a Windows control."""
+    try:
+        if not window.is_visible() or tuple(window.element_info.runtime_id or ()) != window_id:
+            raise RuntimeError("The observed window is no longer available. Read the window again.")
+
+        # A provider may keep the object after the control has moved or been replaced.
         if tuple(control.element_info.runtime_id or ()) != tuple(node_id):
             raise RuntimeError("The control changed. Read the window again.")
-        if tuple(control.top_level_parent().element_info.runtime_id or ()) != observation["window_id"]:
+        if tuple(control.top_level_parent().element_info.runtime_id or ()) != window_id:
             raise RuntimeError("The control no longer belongs to this window.")
-
         if not control.is_visible() or (require_enabled and not control.is_enabled()):
             raise RuntimeError("This control is hidden or disabled.")
     except (COMError, OSError):
         raise RuntimeError("The control disappeared. Read the window again.") from None
-    return control
 
 
 @time_step("observation")
@@ -283,7 +288,11 @@ _CONTROL_STATES = {
 @time_step("observation")
 def read_control_state(observation, node_id, flag):
     """Read one native state for a checked target, without inspecting unrelated interfaces."""
-    control = _get_control(observation, node_id)
+    return _native_state(_get_control(observation, node_id), flag)
+
+
+def _native_state(control, flag):
+    """Read the requested flag from an already checked control."""
     interface, prop = _CONTROL_STATES[flag]
     try:
         value = getattr(getattr(control, interface), prop)
@@ -737,8 +746,11 @@ def press_key(observation, keys):
 
 def read_text(observation, node_id):
     """Read a chosen field again so completion uses its current text."""
-    control = _get_control(observation, node_id)
+    return _native_text(_get_control(observation, node_id))
 
+
+def _native_text(control):
+    """Read the value or document text from an already checked control."""
     # Read a field value first; fall back to the document text interface.
     try:
         text = control.iface_value.CurrentValue
