@@ -19,7 +19,10 @@ from chexsa_engine.desktop.desktop_ import click_control, read_window, type_text
 # Create a tiny real Windows app with duplicate buttons and ordinary text fields.
 def fixture():
     counts = {101: 0, 102: 0}
+    popup = None
+
     def events(handle, message, word, data):
+        nonlocal popup
         if message == win32con.WM_COMMAND and (word & 0xFFFF) in counts:
             number = word & 0xFFFF
             counts[number] += 1
@@ -27,6 +30,17 @@ def fixture():
             return 0
         if message == win32con.WM_APP + 1:
             win32gui.DestroyWindow(win32gui.GetDlgItem(handle, 101))
+            return 0
+        if message == win32con.WM_APP + 2:
+            if word and popup is None:
+                popup = win32gui.CreateWindowEx(
+                    win32con.WS_EX_TOOLWINDOW | win32con.WS_EX_NOACTIVATE,
+                    "STATIC", "Fixture confirmation", win32con.WS_POPUP | win32con.WS_CAPTION | win32con.WS_VISIBLE,
+                    140, 140, 280, 90, handle, 0, definition.hInstance, None,
+                )
+            elif not word and popup is not None:
+                win32gui.DestroyWindow(popup)
+                popup = None
             return 0
         if message == win32con.WM_DESTROY:
             win32gui.PostQuitMessage(0)
@@ -39,13 +53,16 @@ def fixture():
     definition.lpfnWndProc = events
     definition.hbrBackground = win32con.COLOR_WINDOW + 1
     win32gui.RegisterClass(definition)
-    root = win32gui.CreateWindow(definition.lpszClassName, "Chexsa desktop fixture",
+    crowded = "--reading-fixture" in sys.argv
+    # The reading benchmark uses native values and never needs to take keyboard focus.
+    extra_style = win32con.WS_EX_NOACTIVATE if crowded else 0
+    root = win32gui.CreateWindowEx(extra_style, definition.lpszClassName, "Chexsa desktop fixture",
         win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE, 80, 80, 620, 360,
         0, 0, definition.hInstance, None)
     child = win32con.WS_CHILD | win32con.WS_VISIBLE | win32con.WS_TABSTOP
     for number, x in ((101, 20), (102, 180)):
         win32gui.CreateWindow("BUTTON", "Write", child, x, 20, 130, 35, root, number, definition.hInstance, None)
-    completion = "--completion-fixture" in sys.argv
+    completion = crowded or "--completion-fixture" in sys.argv
     for number, y, flags in ((201, 80, 0), (202, 180, win32con.ES_READONLY)):
         if completion:
             label = {201: "Name", 202: "City"}[number]
@@ -61,6 +78,13 @@ def fixture():
     if completion:
         win32gui.CreateWindow("BUTTON", "Alerts", child | win32con.BS_AUTOCHECKBOX, 240, 265, 150, 25,
                               root, 302, definition.hInstance, None)
+    if crowded:
+        for index in range(64):
+            win32gui.CreateWindow(
+                "STATIC", f"Form detail {index + 1}", child,
+                20 + index % 8 * 70, 305 + index // 8 * 3, 70, 14, root,
+                500 + index, definition.hInstance, None,
+            )
     if "--visual-fixture" in sys.argv:
         from os import getpid
 
@@ -490,7 +514,9 @@ def test_document_handoffs(*, compare=False, repeat=1, tokenizer=None):
                     win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
 
 
-def measure_local_completion(engine, window, handle, request, steps, expected, tokenizer, *, read_only=False):
+def measure_local_completion(
+    engine, window, handle, request, steps, expected, tokenizer, *, read_only=False, opens_popup=False,
+):
     """Run scripted choices on real controls, then check their values outside Chexsa."""
     import json
     import os
@@ -498,6 +524,7 @@ def measure_local_completion(engine, window, handle, request, steps, expected, t
     from types import SimpleNamespace
     from unittest.mock import Mock, patch
 
+    win32gui.SendMessage(handle, win32con.WM_APP + 2, 0, 0)
     name, city, box = (win32gui.GetDlgItem(handle, number) for number in (201, 202, 302))
     for edit in (name, city):
         win32gui.SendMessage(edit, win32con.WM_SETTEXT, 0, "Old content")
@@ -533,7 +560,20 @@ def measure_local_completion(engine, window, handle, request, steps, expected, t
     client.chat.completions.create.side_effect = choose
     state = {"window": window, "process_id": window.process_id()}
     error = None
-    with patch.object(engine, "_client", client), patch.dict(os.environ, {"LLM_MODEL": "fixture"}):
+    type_text_input = engine.type_text
+
+    def write_then_open_popup(*args):
+        """Open a real owned popup immediately after the edit succeeds."""
+        result = type_text_input(*args)
+        win32gui.SendMessage(handle, win32con.WM_APP + 2, 1, 0)
+        return result
+
+    with (
+        patch.object(engine, "_client", client),
+        patch.dict(os.environ, {"LLM_MODEL": "fixture"}),
+        patch.object(engine, "read_window", wraps=engine.read_window) as full_read,
+        patch.object(engine, "type_text", write_then_open_popup if opens_popup else type_text_input),
+    ):
         start = perf_counter()
         try:
             engine.run_desktop_agent(request, state)
@@ -552,6 +592,8 @@ def measure_local_completion(engine, window, handle, request, steps, expected, t
 
     return {
         "calls": len(calls),
+        "full_reads": full_read.call_count,
+        "observation_seconds": state["last_metrics"]["seconds"].get("observation", 0),
         "seconds": elapsed,
         "native_local_finish": outcome == "verified",
         "input_tokens": sum(len(tokenizer.encode(entry[0]).ids) for entry in calls),
@@ -570,7 +612,8 @@ def completion_benchmark_cli():
 
     parser = argparse.ArgumentParser(description="Measure verified Windows completion with scripted choices.")
     parser.add_argument("--completion-benchmark", action="store_true")
-    parser.add_argument("--baseline", required=True, help="Git commit before local Windows completion")
+    parser.add_argument("--reading-benchmark", action="store_true")
+    parser.add_argument("--baseline", required=True, help="Git commit to compare against")
     parser.add_argument("--tokenizer", type=Path, required=True)
     parser.add_argument("--repeat", type=int, choices=range(1, 21), default=5)
     args = parser.parse_args()
@@ -588,8 +631,11 @@ def completion_benchmark_cli():
         ("extra step", 'Set "Name" to "Ada" and then check "Alerts"', ["text", "check", "reply"], ("Ada", "Old content", 1)),
         ("read-only", 'Set "City" to "Oslo"', ["city", "reply"], ("Old content", "Old content", 0)),
     ]
+    if args.reading_benchmark:
+        cases.append(("popup fallback", 'Set "Name" to "Ada"', ["text", "reply"], ("Ada", "Old content", 0)))
+    fixture_mode = "--reading-fixture" if args.reading_benchmark else "--completion-fixture"
     with subprocess.Popen(
-        [sys.executable, __file__, "--completion-fixture"],
+        [sys.executable, __file__, fixture_mode],
         stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
     ) as process:
         try:
@@ -602,12 +648,21 @@ def completion_benchmark_cli():
                     order = versions if index % 2 == 0 else versions[::-1]
                     for version, engine in order:
                         sample = measure_local_completion(
-                            engine, window, handle, request, steps, expected, tokenizer, read_only=case == "read-only",
+                            engine, window, handle, request, steps, expected, tokenizer,
+                            read_only=case == "read-only", opens_popup=case == "popup fallback",
                         )
                         samples[version].append(sample)
 
                 for version, results in samples.items():
-                    early = version == "current" and case in ("text", "fields", "checkbox")
+                    exact = case in ("text", "fields", "checkbox", "popup fallback")
+                    early = exact and (version == "current" or args.reading_benchmark)
+                    if args.reading_benchmark:
+                        baseline_reads = {
+                            "text": 2, "fields": 3, "checkbox": 2, "extra step": 3,
+                            "read-only": 1, "popup fallback": 2,
+                        }[case]
+                        saves_scan = version == "current" and exact and case != "popup fallback"
+                        assert all(result["full_reads"] == baseline_reads - int(saves_scan) for result in results), results
                     expected_calls = 1 if early or case == "read-only" else len(steps)
                     assert all(result["calls"] == expected_calls for result in results), results
                     assert all(result["native_local_finish"] is early for result in results), results
@@ -618,9 +673,12 @@ def completion_benchmark_cli():
                         "wrong_targets": 0,
                         "totals": {
                             key: sum(result[key] for result in results)
-                            for key in ("calls", "input_tokens", "output_tokens")
+                            for key in ("calls", "input_tokens", "output_tokens", "full_reads")
                         },
                         "median_ms": round(1000 * median(result["seconds"] for result in results), 1),
+                        "median_observation_ms": round(
+                            1000 * median(result["observation_seconds"] for result in results), 1,
+                        ),
                     }), flush=True)
         finally:
             process.terminate()
@@ -645,11 +703,11 @@ def handoff_cli():
 
 
 if __name__ == "__main__":
-    if "--completion-benchmark" in sys.argv:
+    if "--completion-benchmark" in sys.argv or "--reading-benchmark" in sys.argv:
         completion_benchmark_cli()
     elif "--handoff" in sys.argv or "--handoff-benchmark" in sys.argv:
         handoff_cli()
-    elif "--fixture" in sys.argv or "--completion-fixture" in sys.argv:
+    elif any(flag in sys.argv for flag in ("--fixture", "--completion-fixture", "--reading-fixture")):
         fixture()
     elif "--visual" in sys.argv:
         test_visual_window()
