@@ -461,7 +461,10 @@ def test_read_named_results_uses_live_matches_and_never_registers_them_for_input
     control.iface_value.CurrentValue = "Oslo"
     duplicate = Mock()
     duplicate.element_info = SimpleNamespace(runtime_id=(42, 2), name="Target", control_type="Edit")
-    with patch.object(desktop_, "_named_candidates", return_value=[control]) as candidates:
+    with (
+        patch.object(desktop_, "_can_probe_window", return_value=True),
+        patch.object(desktop_, "_named_candidates", return_value=[control]) as candidates,
+    ):
         # An input action normally consumes the full reading before verification.
         desktop_._observations.pop(before["window_id"])
         assert desktop_.read_named_results(before, targets) == {node: "Oslo"}
@@ -478,12 +481,41 @@ def test_read_named_results_uses_live_matches_and_never_registers_them_for_input
         assert desktop_.read_named_results(before, targets) is None
 
 
+def test_named_read_defers_for_popups_and_window_changes():
+    """The short read stops for a Win32 popup, an embedded dialog, or a changed title."""
+    before, control = _reading()
+    targets = [("Target", ((42, 1), "Edit"), ("Edit",))]
+    embedded = Mock()
+    embedded.element_info.control_type = "Window"
+    gui = desktop_.win32gui
+    with (
+        patch.object(gui, "IsWindow", return_value=True),
+        patch.object(gui, "IsWindowEnabled", return_value=True),
+        patch.object(gui, "GetWindow", return_value=111) as popup,
+        patch.object(desktop_, "_named_candidates", return_value=[control, embedded]) as candidates,
+    ):
+        assert desktop_.read_named_results(before, targets) is None
+        candidates.assert_not_called()
+        popup.return_value = before["window"].handle
+        assert desktop_.read_named_results(before, targets) is None
+        candidates.assert_called_once()
+        candidates.return_value = [control]
+
+        def changed_title():
+            before["window"].window_text.return_value = "Another document"
+            return "Oslo"
+
+        with patch.object(desktop_, "_native_text", side_effect=changed_title):
+            assert desktop_.read_named_results(before, targets) is None
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_document_app_must_match_the_requested_name,
         test_document_launch_waits_for_a_matching_window_and_honors_stop,
         test_verified_document_open_checks_file_and_passes_separate_windows_arguments,
         test_window_selection, test_invalid_launches,
+        test_named_read_defers_for_popups_and_window_changes,
         test_read_named_results_uses_live_matches_and_never_registers_them_for_input,
         test_read_window_controls, test_read_window_unavailable,
         test_read_control_state_returns_only_a_known_value,

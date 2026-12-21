@@ -13,6 +13,7 @@ import shlex  # Separates a program path from any startup options.
 from subprocess import list2cmdline
 from shutil import which  # Finds programs in the folders listed in PATH.
 import win32api
+import win32con
 import winreg  # Windows keeps registered app paths here.
 import win32gui  # Checks which window will actually receive keyboard input.
 from time import monotonic, sleep  # Measure waiting time and pause between checks.
@@ -765,10 +766,25 @@ def _native_text(control):
 def _named_candidates(window, labels):
     """Ask Windows for exact names without creating objects for the rest of the tree."""
     uia = IUIA()
-    conditions = [uia.build_condition(title=label) for label in labels]
-    condition = conditions[0] if len(conditions) == 1 else uia.iuia.CreateOrConditionFromArray(conditions)
+    conditions = [uia.build_condition(title=label) for label in sorted(labels)]
+    conditions.append(uia.build_condition(control_type="Window"))
+    condition = uia.iuia.CreateOrConditionFromArray(conditions)
     found = window.element_info.element.FindAll(uia.tree_scope["descendants"], condition)
     return [window.backend.generic_wrapper_class(UIAElementInfo(found.GetElement(i))) for i in range(found.Length)]
+
+
+def _can_probe_window(before):
+    """Use the full reading when the original window is changing or a popup is present."""
+    window = before["window"]
+    handle = window.handle
+    return (
+        win32gui.IsWindow(handle)
+        and win32gui.IsWindowEnabled(handle)
+        and window.is_visible()
+        and tuple(window.element_info.runtime_id or ()) == before["window_id"]
+        and window.window_text() == before["title"]
+        and win32gui.GetWindow(handle, win32con.GW_ENABLEDPOPUP) == handle
+    )
 
 
 @time_step("observation")
@@ -786,7 +802,12 @@ def read_named_results(before, targets, *, flag=None):
         return None
 
     try:
+        if not _can_probe_window(before):
+            return None
         candidates = _named_candidates(window, {label for label, _, _ in targets})
+        # Some apps expose dialogs inside the window instead of as native popups.
+        if any(control.element_info.control_type == "Window" and control.is_visible() for control in candidates):
+            return None
         values = {}
         for label, (node_id, role), roles in targets:
             matches = {}
@@ -803,6 +824,6 @@ def read_named_results(before, targets, *, flag=None):
             _check_live_control(window, window_id, control, node_id)
             values[node_id] = _native_state(control, flag) if flag else _native_text(control)
 
-        return values
+        return values if _can_probe_window(before) else None
     except (AttributeError, COMError, NoPatternInterfaceError, OSError, RuntimeError, TypeError, ValueError):
         return None
