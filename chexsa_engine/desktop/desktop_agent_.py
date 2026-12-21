@@ -43,6 +43,7 @@ from chexsa_engine.desktop.desktop_ import (
     open_app,
     press_key,
     read_control_state,
+    read_named_results,
     read_selection,
     scroll_control,
     read_text,
@@ -739,16 +740,44 @@ def _verify_local_completion(before, after, name, checks):
                 raise RuntimeError("The control state did not match the request. Completion could not be verified.")
         else:
             _read_matching_text(after, target[0], expected, allow_paragraph_mark=target[1] == "Document")
+    return _completion_message(checks)
+
+
+def _completion_message(checks):
+    """Report the verified control names without repeating field values."""
     labels = ", ".join(json.dumps(label, ensure_ascii=False) for label, _, _, _ in checks)
     return f"Updated and verified {labels}."
 
 
+def _matches_named_results(before, name, checks):
+    """Use the short read only if it proves every requested value."""
+    if "window" not in before:
+        return False
+    flag = _LOCAL_STATE_ACTIONS[name][0] if name in _LOCAL_STATE_ACTIONS else None
+    values = read_named_results(before, [check[:3] for check in checks], flag=flag)
+    if values is None:
+        return False
+    for _, (node_id, role), _, expected in checks:
+        actual = values[node_id]
+        if flag:
+            if actual is not expected:
+                return False
+        elif not _text_matches(actual, expected, allow_paragraph_mark=role == "Document"):
+            return False
+    return True
+
+
+def _text_matches(actual, text, *, allow_paragraph_mark):
+    """Compare text using the same newline rule for a short or full reading."""
+    expected = text.replace("\r\n", "\n").replace("\r", "\n")
+    return actual == expected or (allow_paragraph_mark and actual == expected + "\n")
+
+
 def _read_matching_text(observation, node_id, text, expected_words=None, *, allow_paragraph_mark=True):
     """Read the current field and check its text and any requested word count."""
-    expected = text.replace("\r\n", "\n").replace("\r", "\n")
     actual = read_text(observation, node_id)
     # Some editors include their final paragraph break in the reading.
-    if actual != expected and not (allow_paragraph_mark and actual == expected + "\n"):
+    if not _text_matches(actual, text, allow_paragraph_mark=allow_paragraph_mark):
         raise RuntimeError("The document changed after typing. Completion could not be verified.")
     if expected_words is not None and len(actual.split()) != expected_words:
         raise RuntimeError("The document word count does not match the request.")
@@ -1107,8 +1136,11 @@ def _run_desktop_request(request, state):
             and not (name == "type_text" and result.startswith("Nothing typed:"))
         ):
             check_cancelled(state)
-            after = group_reading if group_reading is not None else _observe(state)
-            message = _verify_local_completion(observation, after, name, local_proof)
+            if group_reading is None and _matches_named_results(observation, name, local_proof):
+                message = _completion_message(local_proof)
+            else:
+                after = group_reading if group_reading is not None else _observe(state)
+                message = _verify_local_completion(observation, after, name, local_proof)
             check_cancelled(state)
             record_outcome("verified")
             return message

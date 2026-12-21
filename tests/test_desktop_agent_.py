@@ -903,8 +903,29 @@ def test_local_completion_respects_cancel_during_final_read():
     assert state["last_metrics"]["outcome"] == "cancelled"
 
 
+def test_exact_text_uses_short_read_or_falls_back_without_replaying_input():
+    """One targeted result can finish; missing or different text needs the full check."""
+    window = object()
+    before = {"window_id": (42,), "window": window, "elements": '[1] Edit "Body"'}
+    for result, full_reads in (({(1,): "Hello"}, 1), (None, 2), ({(1,): "Other"}, 2)):
+        with ExitStack() as stack:
+            tools = _tools(stack)
+            probe = stack.enter_context(patch.object(agent, "read_named_results", return_value=result))
+            tools["_observe"].return_value = before
+            tools["get_desktop_action"].return_value = {
+                "tool": "type_text", "arguments": {"node_id": [1], "text": "Hello"},
+            }
+            tools["read_text"].return_value = "Hello"
+            assert agent.run_desktop_agent('Set "Body" to "Hello"', {"window": window})
+            probe.assert_called_once()
+            assert tools["_observe"].call_count == full_reads
+            tools["get_desktop_action"].assert_called_once()
+            tools["type_text"].assert_called_once()
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
         test_literal_words_in_a_named_field_are_not_a_length_rule,
         test_local_completion_respects_cancel_during_final_read,
         test_selection_and_expansion_need_the_exact_state_on_the_same_control,
