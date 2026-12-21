@@ -21,6 +21,7 @@ from pywinauto import Application, Desktop  # Open apps and find their windows.
 from pywinauto.application import ProcessNotFoundError, process_module  # Identify running apps.
 # Read Windows text settings and detect unsupported control features.
 from pywinauto.uia_defines import IUIA, NoPatternInterfaceError
+from pywinauto.uia_element_info import UIAElementInfo
 from comtypes import COMError  # Windows may report an error when a control disappears.
 
 
@@ -758,3 +759,50 @@ def _native_text(control):
         text = control.iface_text.DocumentRange.GetText(-1)
 
     return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+
+def _named_candidates(window, labels):
+    """Ask Windows for exact names without creating objects for the rest of the tree."""
+    uia = IUIA()
+    conditions = [uia.build_condition(title=label) for label in labels]
+    condition = conditions[0] if len(conditions) == 1 else uia.iuia.CreateOrConditionFromArray(conditions)
+    found = window.element_info.element.FindAll(uia.tree_scope["descendants"], condition)
+    return [window.backend.generic_wrapper_class(UIAElementInfo(found.GetElement(i))) for i in range(found.Length)]
+
+
+@time_step("observation")
+def read_named_results(before, targets, *, flag=None):
+    """Read exact named targets for verification only. Return None if a full read is needed.
+
+    Example: An Edit named "City" can yield {its_id: "Oslo"}.
+    """
+    if not targets or not all(label for label, _, _ in targets):
+        return None
+    window = before["window"]
+    window_id = before["window_id"]
+    current = _observations.get(window_id)
+    if current is not None and current is not before:
+        return None
+
+    try:
+        candidates = _named_candidates(window, {label for label, _, _ in targets})
+        values = {}
+        for label, (node_id, role), roles in targets:
+            matches = {}
+            for control in candidates:
+                info = control.element_info
+                if info.name == label and info.control_type in roles and control.is_visible():
+                    matches[tuple(info.runtime_id or ())] = control
+            if set(matches) != {node_id}:
+                return None
+
+            control = matches[node_id]
+            if control.element_info.control_type != role:
+                return None
+            _check_live_control(window, window_id, control, node_id)
+            values[node_id] = _native_state(control, flag) if flag else _native_text(control)
+
+        return values
+    except (AttributeError, COMError, NoPatternInterfaceError, OSError, RuntimeError, TypeError, ValueError):
+        return None

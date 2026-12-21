@@ -453,12 +453,38 @@ def test_scroll_control_reads_the_native_scroll_position():
     scrolling.Scroll.assert_called_once_with(2, 3)
 
 
+def test_read_named_results_uses_live_matches_and_never_registers_them_for_input():
+    """A name helps find candidates, but only the original unique ID can prove the result."""
+    before, control = _reading()
+    node = (42, 1)
+    targets = [("Target", (node, "Edit"), ("Edit", "Document"))]
+    control.iface_value.CurrentValue = "Oslo"
+    duplicate = Mock()
+    duplicate.element_info = SimpleNamespace(runtime_id=(42, 2), name="Target", control_type="Edit")
+    with patch.object(desktop_, "_named_candidates", return_value=[control]) as candidates:
+        # An input action normally consumes the full reading before verification.
+        desktop_._observations.pop(before["window_id"])
+        assert desktop_.read_named_results(before, targets) == {node: "Oslo"}
+        candidates.assert_called_once_with(before["window"], {"Target"})
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "old or already used"):
+            desktop_.read_text(before, node)
+
+        candidates.return_value = [control, duplicate]
+        assert desktop_.read_named_results(before, targets) is None
+        candidates.return_value = [duplicate]
+        assert desktop_.read_named_results(before, targets) is None
+        candidates.return_value = [control]
+        control.is_enabled.return_value = False
+        assert desktop_.read_named_results(before, targets) is None
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_document_app_must_match_the_requested_name,
         test_document_launch_waits_for_a_matching_window_and_honors_stop,
         test_verified_document_open_checks_file_and_passes_separate_windows_arguments,
         test_window_selection, test_invalid_launches,
+        test_read_named_results_uses_live_matches_and_never_registers_them_for_input,
         test_read_window_controls, test_read_window_unavailable,
         test_read_control_state_returns_only_a_known_value,
         test_toggle_control_waits_for_state_without_toggling_again,
