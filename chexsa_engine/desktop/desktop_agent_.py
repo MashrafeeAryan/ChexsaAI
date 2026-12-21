@@ -783,7 +783,7 @@ def _read_matching_text(observation, node_id, text, expected_words=None, *, allo
         raise RuntimeError("The document word count does not match the request.")
 
 
-def _type_field_group(fields, initial, state):
+def _type_field_group(fields, initial, state, *, defer_final_read=False):
     """Fill independent fields and stop when later targets or the window change."""
     _validate_field_group(fields, initial["controls"])
     current = initial
@@ -811,6 +811,9 @@ def _type_field_group(fields, initial, state):
 
         type_text(current, field["node_id"], field["text"])
         completed.append(field)
+        # Between writes we still check the whole form. The last write can use read-back.
+        if defer_final_read and len(completed) == len(fields):
+            return completed, None
         current = _observe(state)
     return completed, current
 
@@ -1098,7 +1101,9 @@ def _run_desktop_request(request, state):
             if expected_words is not None:
                 raise RuntimeError("Use one text field for a request with a word count.")
             fields = arguments["fields"]
-            completed, group_reading = _type_field_group(fields, observation, state)
+            completed, group_reading = _type_field_group(
+                fields, observation, state, defer_final_read=bool(local_proof),
+            )
             for field in fields[len(completed):]:
                 pending_fields[tuple(field["node_id"])] = field["text"]
             for field in completed:

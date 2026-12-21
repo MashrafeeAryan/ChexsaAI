@@ -923,8 +923,31 @@ def test_exact_text_uses_short_read_or_falls_back_without_replaying_input():
             tools["type_text"].assert_called_once()
 
 
+def test_named_group_skips_only_the_last_full_read():
+    """The group still checks the whole form before writing the next field."""
+    original = {
+        "window_id": (42,), "controls": {(1,): object(), (2,): object()},
+        "elements": '[1] Edit "First"\n[2] Edit "Second"',
+    }
+    fields = [{"node_id": [1], "text": "A"}, {"node_id": [2], "text": "B"}]
+    for after_first, expected in (
+        (dict(original), 2),
+        (dict(original, controls={(1,): object(), (3,): object()}), 1),
+    ):
+        with (
+            patch.object(agent, "type_text") as write,
+            patch.object(agent, "_observe", return_value=after_first) as observe,
+        ):
+            done, after = agent._type_field_group(fields, original, {}, defer_final_read=True)
+            observe.assert_called_once()
+            assert done == fields[:expected]
+            assert write.call_count == expected
+            assert after is (None if expected == 2 else after_first)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_named_group_skips_only_the_last_full_read,
         test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
         test_literal_words_in_a_named_field_are_not_a_length_rule,
         test_local_completion_respects_cancel_during_final_read,

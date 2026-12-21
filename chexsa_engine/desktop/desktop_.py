@@ -825,5 +825,5 @@ def read_named_results(before, targets, *, flag=None):
             values[node_id] = _native_state(control, flag) if flag else _native_text(control)
 
         return values if _can_probe_window(before) else None
-    except (AttributeError, COMError, NoPatternInterfaceError, OSError, RuntimeError, TypeError, ValueError):
+    except (AttributeError, COMError, NoPatternInterfaceError, OSError, RuntimeError, TypeError, ValueError, win32gui.error):
         return None
