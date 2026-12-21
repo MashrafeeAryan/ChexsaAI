@@ -116,6 +116,12 @@ For a group, the final read checks every requested value, including fields
 written before the last one. Requests with extra steps use the regular loop.
 Saving a file requires separate evidence from the file itself.
 
+For the final check, Chexsa can ask Windows for just the named controls. It
+checks the same IDs, roles, and values. The short read cannot provide targets
+for later input. Missing controls, duplicate names, dialogs, and unavailable
+state trigger a full read. Chexsa still reads the full form between group
+writes so it can catch a changed layout before the next action.
+
 ## Continuing a browser request
 
 - Enter **`/continue`** (or `/resume`) after Stop, an API error, or the decision limit.

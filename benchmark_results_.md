@@ -406,3 +406,33 @@ messages and tool definitions. Output counts cover scripted tool calls.
 Server formatting, reasoning tokens, and live API latency are unmeasured.
 
 Run with `python tests/desktop_actions_integration_.py --completion-benchmark --baseline ffb8e62 --tokenizer PATH`.
+
+## Read fewer controls when verifying Windows actions
+
+The baseline and targeted read each verified **25 of 30 runs**. Both blocked
+the five read-only attempts and matched all expected fixture control values.
+The popup case kept the full read. Each row covers five paired runs.
+
+| Case | Full window reads | Median observation time (ms) | Median local task time (ms) |
+| --- | ---: | ---: | ---: |
+| One field | 10 → 5 | 849.7 → 597.6 | 1085.7 → 813.3 |
+| Two fields | 15 → 10 | 1266.1 → 1351.4 | 1741.0 → 1796.1 |
+| Checkbox | 10 → 5 | 1287.9 → 789.9 | 1302.2 → 807.1 |
+| Extra requested step | 15 → 15 | 1261.6 → 1400.5 | 1510.7 → 1649.0 |
+| Read-only field | 5 → 5 | 458.0 → 543.0 | 468.1 → 553.2 |
+| Popup after edit | 10 → 10 | 1185.3 → 984.2 | 1446.6 → 1232.3 |
+| **Overall** | **65 → 50** | | |
+
+Full reads fell **23.1% overall** and **42.9%** for the three cases eligible
+for targeted reads. The single field and checkbox completed faster locally.
+The two-field median was 55 ms slower even though it skipped a full scan.
+
+Both runs used **97,550 input tokens**, **1,275 output tokens**, and **40
+decision calls**. This shortens the Windows verification after the last call. The model receives
+the same prompt. Baseline `7954fcd` and the new code ran against the
+same native fixture, including a crowded form, checkbox, and owned popup.
+Counts use the local GPT-OSS tokenizer and include tool definitions and
+scripted replies. Times are local and include the fixture agent loop. Live
+provider latency was outside this measurement.
+
+Run with `python tests/desktop_actions_integration_.py --reading-benchmark --baseline 7954fcd --tokenizer PATH`.
