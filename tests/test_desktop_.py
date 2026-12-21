@@ -496,7 +496,7 @@ def test_named_read_defers_for_popups_and_window_changes():
     ):
         assert desktop_.read_named_results(before, targets) is None
         candidates.assert_not_called()
-        popup.return_value = before["window"].handle
+        popup.return_value = 0  # Windows can return zero when there is no popup.
         assert desktop_.read_named_results(before, targets) is None
         candidates.assert_called_once()
         candidates.return_value = [control]

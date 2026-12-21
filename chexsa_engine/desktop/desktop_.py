@@ -783,7 +783,7 @@ def _can_probe_window(before):
         and window.is_visible()
         and tuple(window.element_info.runtime_id or ()) == before["window_id"]
         and window.window_text() == before["title"]
-        and win32gui.GetWindow(handle, win32con.GW_ENABLEDPOPUP) == handle
+        and win32gui.GetWindow(handle, win32con.GW_ENABLEDPOPUP) in (0, handle)
     )
 
 
