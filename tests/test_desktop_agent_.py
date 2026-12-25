@@ -1089,6 +1089,28 @@ def test_named_text_and_checkbox_share_the_final_check():
     assert not agent._named_steps('Check "Alerts" and then uncheck "Alerts"', form)
 
 
+def test_named_sequence_blocks_replacement_and_premature_success():
+    """Never continue with a replacement field, or trust an early success reply."""
+    form = {"window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"'}
+    changed = dict(form, elements='[1] Edit "Name"\n[3] Edit "City"')
+    first = {"tool": "type_text", "arguments": {"node_id": [1], "text": "Ada"}}
+    reply = {"tool": "reply", "arguments": {"text": "Done", "done": True}}
+    request = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+    for actions in (
+        [first, {"tool": "type_text", "arguments": {"node_id": [3], "text": "Oslo"}}],
+        [first, reply],
+        [reply],
+    ):
+        with ExitStack() as stack:
+            tools = _tools(stack)
+            tools["_observe"].side_effect = [form, changed]
+            tools["get_desktop_action"].side_effect = actions
+            with unittest.TestCase().assertRaisesRegex(RuntimeError, "named form|named controls"):
+                agent.run_desktop_agent(request, {"window": object()})
+            assert tools["type_text"].call_count == len(actions) - 1
+            assert tools["get_desktop_action"].call_count == len(actions)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
@@ -1098,6 +1120,7 @@ def load_tests(loader, tests, pattern):
         test_writing_rules_follow_the_current_window,
         test_split_field_writes_finish_only_after_both_values_match,
         test_named_text_and_checkbox_share_the_final_check,
+        test_named_sequence_blocks_replacement_and_premature_success,
         test_named_group_skips_only_the_last_full_read,
         test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
         test_literal_words_in_a_named_field_are_not_a_length_rule,

@@ -972,7 +972,7 @@ def _run_desktop_request(request, state):
         # A completion claim must agree with the results we checked locally.
         if name == "reply":
             if arguments["done"]:
-                if named_steps and finished_steps:
+                if named_steps:
                     raise RuntimeError("More named controls still need verification.")
                 if pending_fields:
                     raise RuntimeError("Some fields from an interrupted group were never verified.")
@@ -1022,8 +1022,11 @@ def _run_desktop_request(request, state):
                 raise RuntimeError("The form window changed. No further input was sent.")
             if _matches_step(named_steps[finished_steps], observation, name, arguments):
                 finished_steps += 1
+            elif finished_steps:
+                # A new field with the same label must never inherit a pending write.
+                raise RuntimeError("The next action no longer matches the named form. Stopped before more input.")
             else:
-                named_steps = []  # Another plan needs the normal completion checks.
+                named_steps = []  # The first choice may be a single group instead.
 
         group_reading = None
         # STEP 4: Run the chosen tool in the matching branch below.
