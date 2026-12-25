@@ -1000,11 +1000,28 @@ def test_typing_menu_matches_current_fields_and_rejects_other_targets():
             agent.get_desktop_action("Fill both", window)
 
 
+def test_empty_search_can_recover_without_offering_unusable_ids():
+    """If nothing matched, keep search and refresh, but hide tools that need a visible ID."""
+    client = Mock()
+    create = client.chat.completions.create
+    window = {"title": "Form", "elements": "", "view": {"matches": 0}, "unavailable_controls": 0}
+    with patch.dict(os.environ, {"LLM_MODEL": "fake"}), patch.object(agent, "_client", client):
+        create.return_value = _response("find_controls", {"query": "City", "offset": 0})
+        assert agent.get_desktop_action("Find City", window)["tool"] == "find_controls"
+        names = {item["function"]["name"] for item in create.call_args.kwargs["tools"]}
+        assert {"find_controls", "observe", "reply", "press_key"} <= names
+        assert not names.intersection({"click_control", "inspect_control", "type_text"})
+        create.return_value = _response("click_control", {"node_id": [12]})
+        with unittest.TestCase().assertRaises(RuntimeError):
+            agent.get_desktop_action("Find City", window)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
         test_control_names_cannot_offer_extra_tools,
         test_typing_menu_matches_current_fields_and_rejects_other_targets,
+        test_empty_search_can_recover_without_offering_unusable_ids,
         test_named_group_skips_only_the_last_full_read,
         test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
         test_literal_words_in_a_named_field_are_not_a_length_rule,

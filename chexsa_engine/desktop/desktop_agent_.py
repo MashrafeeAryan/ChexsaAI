@@ -397,6 +397,9 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
             tool for tool in _TOOLS
             if tool["function"]["name"] in ("open_app", "write_file", "reply")
         ]
+    elif not shown:
+        # An empty search page still needs search, refresh, and app switching.
+        tools = [tool for tool in _TOOLS if "node_id" not in tool["function"]["parameters"]["properties"]]
     elif not text_ids:
         tools = [tool for tool in _TOOLS if tool["function"]["name"] != "type_text"]
 
@@ -418,7 +421,7 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
             "Expand or collapse a shown group that supports ExpandCollapse.",
             {"node_id": _ID, "expanded": {"type": "boolean"}},
         )]
-    if observation is not None:
+    if shown:
         tools = [*tools, _tool(
             "inspect_control",
             "Read a shown control's native operations and state flags.",
