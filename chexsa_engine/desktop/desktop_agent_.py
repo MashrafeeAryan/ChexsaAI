@@ -337,6 +337,16 @@ def _validate_field_group(fields, shown_ids):
 
 
 # Ask for one native tool call, then check its arguments before executing anything.
+def _shown_roles(elements):
+    """Read the role after each ID. A button named '[2] Edit' is still a button."""
+    roles = {}
+    for line in elements.split("\n"):
+        role = line.partition("] ")[2].partition(" ")[0]
+        for node_id in shown_control_ids(line):
+            roles[node_id] = role
+    return roles
+
+
 def get_desktop_action(request, observation=None, history=None, *, recent_files=None):
     """Send the task and currently usable tools, then validate the chosen action."""
     global _client
@@ -374,6 +384,9 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
             observation["elements"],
         )
 
+    # Choose tools from this page of controls, including after a local search.
+    shown = _shown_roles(observation["elements"]) if observation else {}
+    roles = set(shown.values())
     tools = _TOOLS
     if observation is None:
         # The other tools require a window reading and would be rejected here.
@@ -381,20 +394,19 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
             tool for tool in _TOOLS
             if tool["function"]["name"] in ("open_app", "write_file", "reply")
         ]
-    if observation and re.search(r"\] (CheckBox|Button) ", observation["elements"]):
+    if roles.intersection({"CheckBox", "Button"}):
         tools = [*tools, _tool(
             "toggle_control",
             "Set a Windows control that supports Toggle and verify the state.",
             {"node_id": _ID, "checked": {"type": "boolean"}},
         )]
-    selection_types = r"\] (ListItem|TreeItem|TabItem|RadioButton|DataItem) "
-    if observation and re.search(selection_types, observation["elements"]):
+    if roles.intersection({"ListItem", "TreeItem", "TabItem", "RadioButton", "DataItem"}):
         tools = [*tools, _tool(
             "select_control",
             "Select a shown Windows item that supports SelectionItem and verify selection.",
             {"node_id": _ID},
         )]
-    if observation and re.search(r"\] (ComboBox|TreeItem|MenuItem) ", observation["elements"]):
+    if roles.intersection({"ComboBox", "TreeItem", "MenuItem"}):
         tools = [*tools, _tool(
             "expand_control",
             "Expand or collapse a shown group that supports ExpandCollapse.",
@@ -406,7 +418,7 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
             "Read a shown control's native operations and state flags.",
             {"node_id": _ID},
         )]
-    if observation and re.search(r"\] (Edit|Document) ", observation["elements"]):
+    if roles.intersection({"Edit", "Document"}):
         tools = [*tools, _tool(
             "read_selection",
             "Read selected text from a shown Windows text control when the user asks.",
@@ -421,7 +433,7 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
         "Use a single already-open window by installed executable name. Never launches an app.",
         {"executable": {"type": "string"}},
     )]
-    if observation and re.search(r"\] (Document|List|Tree|DataGrid|Table) ", observation["elements"]):
+    if roles.intersection({"Document", "List", "Tree", "DataGrid", "Table"}):
         tools = [*tools, _tool(
             "scroll_control",
             "Scroll a shown Windows container up or down.",
@@ -562,7 +574,6 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
         raise RuntimeError("The model returned an unknown tool or invalid arguments. Nothing was run.")
 
     if name == "type_fields":
-        shown = shown_control_ids(observation["elements"]) if observation else set()
         try:
             _validate_field_group(arguments["fields"], shown)
         except ValueError as error:
@@ -603,7 +614,7 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
     ):
         if (
             observation is None
-            or tuple(arguments["node_id"]) not in shown_control_ids(observation["elements"])
+            or tuple(arguments["node_id"]) not in shown
         ):
             raise RuntimeError("That control was not shown in the current view. Search for it first.")
 

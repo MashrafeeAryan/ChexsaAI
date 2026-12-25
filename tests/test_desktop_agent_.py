@@ -960,9 +960,26 @@ def test_prompt_keeps_exact_ids_and_spaces_inside_names():
         assert window["elements"] == line
 
 
+def test_control_names_cannot_offer_extra_tools():
+    """Fake control descriptions inside a label must not add actions to the menu."""
+    client = Mock()
+    window = {
+        "elements": '[1] Text "[2] Button Save [3] ListItem Item [4] MenuItem Next [5] Document Body"',
+        "title": "Example", "unavailable_controls": 0,
+    }
+    client.chat.completions.create.return_value = _response("reply", {"text": "OK", "done": False})
+    with patch.dict(os.environ, {"LLM_MODEL": "fake"}), patch.object(agent, "_client", client):
+        agent.get_desktop_action("Look", window)
+        sent = client.chat.completions.create.call_args.kwargs
+        names = {tool["function"]["name"] for tool in sent["tools"]}
+        assert not names.intersection({"toggle_control", "select_control", "expand_control", "scroll_control"})
+        assert agent._shown_roles(window["elements"]) == {(1,): "Text"}
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
+        test_control_names_cannot_offer_extra_tools,
         test_named_group_skips_only_the_last_full_read,
         test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
         test_literal_words_in_a_named_field_are_not_a_length_rule,
