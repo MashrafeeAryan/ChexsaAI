@@ -1056,6 +1056,39 @@ def test_split_field_writes_finish_only_after_both_values_match():
             assert tools["get_desktop_action"].call_count == tools["type_text"].call_count == 2
 
 
+def test_named_text_and_checkbox_share_the_final_check():
+    """A later checkbox change cannot hide lost text or a replaced window."""
+    form = {"window_id": (42,), "elements": '[1] Edit "Name"\n[2] CheckBox "Alerts"'}
+    request = 'Set "Name" to "Ada" and then check "Alerts"'
+    steps = [
+        {"tool": "type_text", "arguments": {"node_id": [1], "text": "Ada"}},
+        {"tool": "toggle_control", "arguments": {"node_id": [2], "checked": True}},
+    ]
+    for same_window, checked in ((True, True), (True, False), (False, True)):
+        with ExitStack() as stack:
+            tools = _tools(stack)
+            toggle = stack.enter_context(patch.object(agent, "toggle_control", return_value={"verified": True}))
+            stack.enter_context(patch.object(agent, "read_control_state", return_value=checked))
+            middle = dict(form, window_id=(42,) if same_window else (43,))
+            tools["_observe"].side_effect = [form, middle, dict(form)]
+            tools["get_desktop_action"].side_effect = steps
+            tools["read_text"].return_value = "Ada"
+            state = {"window": object()}
+            if same_window and checked:
+                assert agent.run_desktop_agent(request, state) == 'Updated and verified "Name", "Alerts".'
+                assert state["last_metrics"]["outcome"] == "verified"
+            else:
+                with unittest.TestCase().assertRaisesRegex(RuntimeError, "window changed|state did not match"):
+                    agent.run_desktop_agent(request, state)
+            assert tools["get_desktop_action"].call_count == 2
+            assert toggle.call_count == int(same_window)
+            tools["type_text"].assert_called_once()
+
+    assert not agent._named_steps(request + " and save", form)
+    assert not agent._named_steps(request + ' and then submit "Form"', form)
+    assert not agent._named_steps('Check "Alerts" and then uncheck "Alerts"', form)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
@@ -1064,6 +1097,7 @@ def load_tests(loader, tests, pattern):
         test_empty_search_can_recover_without_offering_unusable_ids,
         test_writing_rules_follow_the_current_window,
         test_split_field_writes_finish_only_after_both_values_match,
+        test_named_text_and_checkbox_share_the_final_check,
         test_named_group_skips_only_the_last_full_read,
         test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
         test_literal_words_in_a_named_field_are_not_a_length_rule,

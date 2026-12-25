@@ -717,28 +717,26 @@ _LOCAL_STATE_ACTIONS = {
 }
 
 
-def _local_state_completion(request, observation, name, arguments):
-    """Match the named control and state, for example Expand "Details"."""
-    flag, verbs, roles = _LOCAL_STATE_ACTIONS[name]
+def _named_state(request, observation):
+    """Turn Check "Alerts" into the exact checkbox ID and the state True."""
     match = re.fullmatch(r'([a-z]+) "([^"\r\n]+)"[.!]?', request.strip(), re.I)
-    if not match:
-        return []
-
-    verb, label = match.groups()
-    desired = verbs.get(verb.lower())
-    target = _named_control(observation, label, roles)
-    if desired is None or target is None or tuple(arguments["node_id"]) != target[0]:
-        return []
-    # Select has no state argument. Its only possible request is selected=True.
-    if name != "select_control" and arguments[flag] is not desired:
-        return []
-    return [(label, target, roles, desired)]
+    if match:
+        verb, label = match.groups()
+        for tool, (_, verbs, roles) in _LOCAL_STATE_ACTIONS.items():
+            if verb.lower() in verbs:
+                target = _named_control(observation, label, roles)
+                if target:
+                    return tool, (label, target, roles, verbs[verb.lower()])
+    return None
 
 
 def _local_completion(request, observation, name, arguments):
     """Make a check only when the action matches the whole named request."""
     if name in _LOCAL_STATE_ACTIONS:
-        return _local_state_completion(request, observation, name, arguments)
+        step = _named_state(request, observation)
+        if step and _matches_step(step, observation, name, arguments):
+            return [step[1]]
+        return []
     if name not in ("type_text", "type_fields"):
         return []
 
@@ -762,18 +760,29 @@ def _local_completion(request, observation, name, arguments):
 
 
 def _named_steps(request, window):
-    """Keep the original field IDs if a named form is filled one edit at a time."""
-    pairs = _named_text_request(request)
-    if window is None or len(pairs) < 2:
+    """Accept only fully named steps, like Set "Name" to "Ada" and then check "Alerts"."""
+    if window is None:
         return []
 
     steps = []
     roles = ("Edit", "Document", "ComboBox")
-    for label, value in pairs:
-        target = _named_control(window, label, roles)
-        if not target:
-            return []
-        steps.append(("type_text", (label, target, roles, value)))
+    for part in re.split(r'(?<=") and then (?=[a-z]+ ")', request.strip(), flags=re.I):
+        pairs = _named_text_request(part)
+        if not pairs:
+            state = _named_state(part, window)
+            if not state:
+                return []  # A save, click, or other extra goal needs the normal loop.
+            steps.append(state)
+            continue
+
+        for label, value in pairs:
+            target = _named_control(window, label, roles)
+            if not target:
+                return []
+            steps.append(("type_text", (label, target, roles, value)))
+
+    if not 2 <= len(steps) <= 4:
+        return []
 
     # A repeated field could ask for two different final values.
     targets = {check[1][0] for _, check in steps}
@@ -781,15 +790,17 @@ def _named_steps(request, window):
 
 
 def _matches_step(step, current, name, arguments):
-    """Only count an exact write to the same named field."""
+    """Compare the chosen target and value with one exact user instruction."""
     tool, check = step
     label, target, roles, value = check
-    return (
-        name == tool
-        and tuple(arguments["node_id"]) == target[0]
-        and _named_control(current, label, roles) == target
-        and arguments["text"] == value
-    )
+    if name != tool or tuple(arguments["node_id"]) != target[0]:
+        return False
+    if _named_control(current, label, roles) != target:
+        return False
+    if name == "type_text":
+        return arguments["text"] == value
+    # Selection only supports selecting an item. Other tools specify true or false.
+    return name == "select_control" or arguments[_LOCAL_STATE_ACTIONS[name][0]] is value
 
 
 def _verify_local_completion(before, after, name, checks):
@@ -914,7 +925,8 @@ def _run_desktop_request(request, state):
     # Recognize a requested count such as "300 words" before entering any text.
     # re.I ignores letter case; the pattern finds numbers before "word" or "words".
     # A literal field value like "100 words" is text to enter, not a length limit.
-    counts = [] if _named_text_request(request) else re.findall(r"\b(\d+)[ -]+words?\b", request, re.I)
+    named_steps = _named_steps(request, observation)
+    counts = [] if named_steps or _named_text_request(request) else re.findall(r"\b(\d+)[ -]+words?\b", request, re.I)
     expected_words = int(counts[0]) if len(counts) == 1 else None
     needs_text = expected_words is not None or re.search(
         r"\b(write|type|enter|fill|essay|draft)\b", request, re.I
@@ -923,7 +935,7 @@ def _run_desktop_request(request, state):
     # Track confirmed writes and saves so a reply alone cannot prove success.
     verified_write = None
     pending_fields = {}
-    named_steps = _named_steps(request, observation)
+    original_window = observation["window_id"] if named_steps else None
     finished_steps = 0
     verified_file = None
     created_paths = []
@@ -1006,6 +1018,8 @@ def _run_desktop_request(request, state):
 
         # A separate write needs a fresh form before the next decision.
         if named_steps and name not in ("observe", "find_controls", "inspect_control"):
+            if observation["window_id"] != original_window:
+                raise RuntimeError("The form window changed. No further input was sent.")
             if _matches_step(named_steps[finished_steps], observation, name, arguments):
                 finished_steps += 1
             else:
