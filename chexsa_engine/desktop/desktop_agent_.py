@@ -387,6 +387,9 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
     # Choose tools from this page of controls, including after a local search.
     shown = _shown_roles(observation["elements"]) if observation else {}
     roles = set(shown.values())
+    # Match type_text's native roles. A combo box can be editable too.
+    text_ids = {node for node, role in shown.items() if role in ("Edit", "Document", "ComboBox")}
+    group_ids = {node for node, role in shown.items() if role in ("Edit", "Document")}
     tools = _TOOLS
     if observation is None:
         # The other tools require a window reading and would be rejected here.
@@ -394,6 +397,9 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
             tool for tool in _TOOLS
             if tool["function"]["name"] in ("open_app", "write_file", "reply")
         ]
+    elif not text_ids:
+        tools = [tool for tool in _TOOLS if tool["function"]["name"] != "type_text"]
+
     if roles.intersection({"CheckBox", "Button"}):
         tools = [*tools, _tool(
             "toggle_control",
@@ -452,8 +458,7 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
             },
         )]
     if (
-        observation is not None
-        and len(re.findall(r"(?m)^\[[^\n]+?\] (Edit|Document) ", observation["elements"])) >= 2
+        len(group_ids) >= 2
         and (_named_text_request(request) or not re.search(r"\b\d+[ -]+words?\b", request, re.I))
     ):
         tools = [*tools, _tool(
@@ -575,7 +580,7 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
 
     if name == "type_fields":
         try:
-            _validate_field_group(arguments["fields"], shown)
+            _validate_field_group(arguments["fields"], group_ids)
         except ValueError as error:
             raise RuntimeError(str(error) + " Nothing was run.") from None
         return {"tool": name, "arguments": arguments}
@@ -617,6 +622,9 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
             or tuple(arguments["node_id"]) not in shown
         ):
             raise RuntimeError("That control was not shown in the current view. Search for it first.")
+
+    if name == "type_text" and tuple(arguments["node_id"]) not in text_ids:
+        raise RuntimeError("Choose a shown text field or document before typing.")
 
     return {"tool": name, "arguments": arguments}
 

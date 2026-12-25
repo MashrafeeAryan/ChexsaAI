@@ -976,10 +976,35 @@ def test_control_names_cannot_offer_extra_tools():
         assert agent._shown_roles(window["elements"]) == {(1,): "Text"}
 
 
+def test_typing_menu_matches_current_fields_and_rejects_other_targets():
+    """A button cannot be used for a field, even when other fields are visible."""
+    client = Mock()
+    create = client.chat.completions.create
+    window = {"title": "Form", "elements": '[1] Button "Edit"', "unavailable_controls": 0}
+    with patch.dict(os.environ, {"LLM_MODEL": "fake"}), patch.object(agent, "_client", client):
+        create.return_value = _response("type_text", {"node_id": [1], "text": "Hi"})
+        with unittest.TestCase().assertRaises(RuntimeError):
+            agent.get_desktop_action("Fill a form", window)
+        assert "type_text" not in {item["function"]["name"] for item in create.call_args.kwargs["tools"]}
+
+        window["elements"] += '\n[2] ComboBox "City"'
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "text field"):
+            agent.get_desktop_action("Fill a form", window)
+        create.return_value = _response("type_text", {"node_id": [2], "text": "Oslo"})
+        assert agent.get_desktop_action("Fill a form", window)["tool"] == "type_text"
+
+        window["elements"] += '\n[3] Edit "Name"\n[4] Edit "Code"'
+        fields = [{"node_id": [1], "text": "Ada"}, {"node_id": [3], "text": "Ada"}]
+        create.return_value = _response("type_fields", {"fields": fields})
+        with unittest.TestCase().assertRaises(RuntimeError):
+            agent.get_desktop_action("Fill both", window)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
         test_control_names_cannot_offer_extra_tools,
+        test_typing_menu_matches_current_fields_and_rejects_other_targets,
         test_named_group_skips_only_the_last_full_read,
         test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
         test_literal_words_in_a_named_field_are_not_a_length_rule,
