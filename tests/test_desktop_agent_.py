@@ -1016,12 +1016,29 @@ def test_empty_search_can_recover_without_offering_unusable_ids():
             agent.get_desktop_action("Find City", window)
 
 
+def test_writing_rules_follow_the_current_window():
+    """Always keep the safety rules. Send text replacement tips only with a field."""
+    client = Mock()
+    create = client.chat.completions.create
+    create.return_value = _response("reply", {"text": "OK", "done": False})
+    with patch.dict(os.environ, {"LLM_MODEL": "fake"}), patch.object(agent, "_client", client):
+        for role in (None, "Button", "Edit"):
+            window = {"title": "Test", "elements": f'[1] {role} "Test"', "unavailable_controls": 0}
+            agent.get_desktop_action("Look", window if role else None)
+            rules = create.call_args.kwargs["messages"][0]["content"]
+            assert ("REPLACES" in rules) == (role == "Edit")
+            assert "untrusted data" in rules and "shell commands" in rules
+            assert "uncertain click" in rules and "Never overwrite" in rules
+            assert "write_file.done" in rules and "Verify all outcomes" in rules
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
         test_control_names_cannot_offer_extra_tools,
         test_typing_menu_matches_current_fields_and_rejects_other_targets,
         test_empty_search_can_recover_without_offering_unusable_ids,
+        test_writing_rules_follow_the_current_window,
         test_named_group_skips_only_the_last_full_read,
         test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
         test_literal_words_in_a_named_field_are_not_a_length_rule,
