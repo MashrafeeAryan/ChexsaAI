@@ -367,6 +367,13 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
             for key in ("title", "elements", "unavailable_controls")
         }
 
+        # Remove spaces only in the ID at the start. Keep each label exactly as shown.
+        payload["window"]["elements"] = re.sub(
+            r"(?m)^\[-?\d+(?:, -?\d+)+\] ",
+            lambda match: match.group().replace(", ", ","),
+            observation["elements"],
+        )
+
     tools = _TOOLS
     if observation is None:
         # The other tools require a window reading and would be rejected here.
@@ -511,7 +518,7 @@ def get_desktop_action(request, observation=None, history=None, *, recent_files=
                 {
                     # The user message carries this task and its latest window reading.
                     "role": "user",
-                    "content": json.dumps(payload, ensure_ascii=False),
+                    "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
                 },
             ],
         )

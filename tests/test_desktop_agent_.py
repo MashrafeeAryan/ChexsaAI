@@ -945,8 +945,24 @@ def test_named_group_skips_only_the_last_full_read():
             assert after is (None if expected == 2 else after_first)
 
 
+def test_prompt_keeps_exact_ids_and_spaces_inside_names():
+    """Only the ID prefix loses spaces. The original window and names stay intact."""
+    client = Mock()
+    line = '[42, -5, 801] Button "Save [1, 2]  copy"'
+    window = {"title": "Test", "elements": line, "unavailable_controls": 0}
+    choice = {"node_id": [42, -5, 801]}
+    client.chat.completions.create.return_value = _response("click_control", choice)
+    with patch.dict(os.environ, {"LLM_MODEL": "fake"}), patch.object(agent, "_client", client):
+        assert agent.get_desktop_action("Save  this", window)["arguments"] == choice
+        sent = client.chat.completions.create.call_args.kwargs["messages"][-1]["content"]
+        assert json.loads(sent)["window"]["elements"] == '[42,-5,801] Button "Save [1, 2]  copy"'
+        assert json.loads(sent)["request"] == "Save  this"
+        assert window["elements"] == line
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_prompt_keeps_exact_ids_and_spaces_inside_names,
         test_named_group_skips_only_the_last_full_read,
         test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
         test_literal_words_in_a_named_field_are_not_a_length_rule,
