@@ -436,3 +436,33 @@ scripted replies. Times are local and include the fixture agent loop. Live
 provider latency was outside this measurement.
 
 Run with `python tests/desktop_actions_integration_.py --reading-benchmark --baseline 7954fcd --tokenizer PATH`.
+
+## Smaller Windows prompts and verified multi-step results
+
+Both versions completed **35/35 writable tasks** and blocked **5/5 read-only
+attempts** in the native Windows fixture. No unexpected field values, checkbox
+states, or button clicks were observed. Each row covers five runs per version.
+
+| Task | Decision calls | Input tokens | Output tokens | Median local time (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Single field | 5 → 5 | 12,110 → 11,245 | 150 → 150 | 898.4 → 879.7 |
+| Two fields together | 5 → 5 | 12,175 → 11,310 | 280 → 280 | 1568.6 → 1488.4 |
+| Checkbox | 5 → 5 | 12,080 → 11,215 | 140 → 140 | 800.9 → 701.1 |
+| Text followed by checkbox | 15 → 10 | 37,080 → 22,735 | 410 → 290 | 1302.4 → 1411.3 |
+| Read-only field | 5 → 5 | 12,115 → 11,250 | 155 → 155 | 393.2 → 372.2 |
+| Two separate writes | 15 → 10 | 37,135 → 22,785 | 425 → 305 | 1625.4 → 1872.2 |
+| Ordinary wording | 15 → 15 | 36,930 → 34,225 | 410 → 410 | 1340.8 → 1400.1 |
+| Popup after edit | 5 → 5 | 12,110 → 11,245 | 150 → 150 | 986.2 → 957.9 |
+| **All attempts** | **70 → 60** | **171,735 → 136,010** | **2,120 → 1,880** | |
+
+Total text tokens fell **20.7%** (173,855 → 137,890). The two exact
+sequences saved one decision per run. Both took longer locally. The ordinary
+wording kept its final decision. Full window reads stayed at 80 per version.
+
+The comparison used the desktop controller at `1df5fec` and the new controller
+on the same disposable form, alternating order. The local GPT-OSS tokenizer
+counted messages, tool definitions and scripted choices. Local timings exclude
+live inference and network calls. Scripted choices test execution and prompt
+size. Live planning accuracy and billed usage need separate measurements.
+
+Run with `python tests/desktop_actions_integration_.py --prompt-benchmark --baseline 1df5fec --repeat 5 --tokenizer PATH`.

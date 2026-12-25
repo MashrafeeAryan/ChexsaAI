@@ -113,7 +113,14 @@ and expanded or collapsed controls. Each quoted name must be unique among
 eligible controls. The final read must show the same window and controls.
 
 For a group, the final read checks every requested value, including fields
-written before the last one. Requests with extra steps use the regular loop.
+written before the last one.
+
+A request like `Set "Name" to "Ada" and then check "Alerts"` can finish after
+two decisions. The model picks each action. Chexsa keeps the original IDs
+and checks both results together on the final reading. If checking Alerts
+cleared Name, the request fails verification. This also works for separate
+edits to a form with up to four uniquely named fields. Extra instructions
+such as saving or submitting still need their own checks.
 Saving a file requires separate evidence from the file itself.
 
 For the final check, Chexsa can ask Windows for just the named controls. It
