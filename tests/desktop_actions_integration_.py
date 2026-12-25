@@ -547,6 +547,14 @@ def measure_local_completion(
     def choose(**kwargs):
         """Keep only the fixture request and its scripted tool call for token counting."""
         tool, arguments = choices[next(remaining)]
+        assert tool in {item["function"]["name"] for item in kwargs["tools"]}, tool
+        # The script must be able to see the IDs it uses, just like a real decision.
+        payload = json.loads(kwargs["messages"][-1]["content"])
+        shown = payload["window"]["elements"]
+        for target in arguments.get("fields", [arguments]):
+            if "node_id" in target:
+                prefix = json.dumps(target["node_id"], separators=(",", ":"))
+                assert any(line.partition("] ")[0].replace(" ", "") + "]" == prefix for line in shown.splitlines())
         call = {"name": tool, "arguments": json.dumps(arguments, ensure_ascii=False)}
         calls.append((
             json.dumps({"messages": kwargs["messages"], "tools": kwargs["tools"]}, ensure_ascii=False),
@@ -584,6 +592,7 @@ def measure_local_completion(
     actual = (_edit_text(name), _edit_text(city), win32gui.SendMessage(box, win32con.BM_GETCHECK, 0, 0))
     outcome = state["last_metrics"]["outcome"]
     assert actual == expected, (request, actual, expected, error)
+    assert win32gui.GetWindowText(win32gui.GetDlgItem(handle, 301)) == "0,0"
     assert client.chat.completions.create.call_count == len(calls)
     if read_only:
         assert error and "read-only" in error and outcome == "failed", (error, outcome)
@@ -613,6 +622,7 @@ def completion_benchmark_cli():
     parser = argparse.ArgumentParser(description="Measure verified Windows completion with scripted choices.")
     parser.add_argument("--completion-benchmark", action="store_true")
     parser.add_argument("--reading-benchmark", action="store_true")
+    parser.add_argument("--prompt-benchmark", action="store_true")
     parser.add_argument("--baseline", required=True, help="Git commit to compare against")
     parser.add_argument("--tokenizer", type=Path, required=True)
     parser.add_argument("--repeat", type=int, choices=range(1, 21), default=5)
@@ -631,9 +641,17 @@ def completion_benchmark_cli():
         ("extra step", 'Set "Name" to "Ada" and then check "Alerts"', ["text", "check", "reply"], ("Ada", "Old content", 1)),
         ("read-only", 'Set "City" to "Oslo"', ["city", "reply"], ("Old content", "Old content", 0)),
     ]
-    if args.reading_benchmark:
+    if args.prompt_benchmark:
+        cases.extend([
+            ("separate fields", 'Fill "Name" with "Ada" and "City" with "Oslo"',
+             ["text", "city", "reply"], ("Ada", "Oslo", 0)),
+            ("ordinary request", "Enter Ada in Name, then turn on Alerts.",
+             ["text", "check", "reply"], ("Ada", "Old content", 1)),
+        ])
+    crowded = args.reading_benchmark or args.prompt_benchmark
+    if crowded:
         cases.append(("popup fallback", 'Set "Name" to "Ada"', ["text", "reply"], ("Ada", "Old content", 0)))
-    fixture_mode = "--reading-fixture" if args.reading_benchmark else "--completion-fixture"
+    fixture_mode = "--reading-fixture" if crowded else "--completion-fixture"
     with subprocess.Popen(
         [sys.executable, __file__, fixture_mode],
         stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
@@ -655,7 +673,9 @@ def completion_benchmark_cli():
 
                 for version, results in samples.items():
                     exact = case in ("text", "fields", "checkbox", "popup fallback")
-                    early = exact and (version == "current" or args.reading_benchmark)
+                    early = exact and (version == "current" or crowded)
+                    # Older reading runs still use the earlier controller for their baseline.
+                    sequence = version == "current" and case in ("extra step", "separate fields")
                     if args.reading_benchmark:
                         baseline_reads = {
                             "text": 2, "fields": 3, "checkbox": 2, "extra step": 3,
@@ -663,9 +683,9 @@ def completion_benchmark_cli():
                         }[case]
                         saves_scan = version == "current" and exact and case != "popup fallback"
                         assert all(result["full_reads"] == baseline_reads - int(saves_scan) for result in results), results
-                    expected_calls = 1 if early or case == "read-only" else len(steps)
+                    expected_calls = 1 if early or case == "read-only" else len(steps) - int(sequence)
                     assert all(result["calls"] == expected_calls for result in results), results
-                    assert all(result["native_local_finish"] is early for result in results), results
+                    assert all(result["native_local_finish"] is (early or sequence) for result in results), results
                     print(json.dumps({
                         "case": case, "version": version, "runs": len(results),
                         "verified_successes": 0 if case == "read-only" else len(results),
@@ -703,7 +723,8 @@ def handoff_cli():
 
 
 if __name__ == "__main__":
-    if "--completion-benchmark" in sys.argv or "--reading-benchmark" in sys.argv:
+    benchmarks = ("--completion-benchmark", "--reading-benchmark", "--prompt-benchmark")
+    if any(flag in sys.argv for flag in benchmarks):
         completion_benchmark_cli()
     elif "--handoff" in sys.argv or "--handoff-benchmark" in sys.argv:
         handoff_cli()
