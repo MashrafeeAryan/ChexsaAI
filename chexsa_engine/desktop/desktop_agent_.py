@@ -761,6 +761,37 @@ def _local_completion(request, observation, name, arguments):
     return checks if len({target for _, target, _, _ in checks}) == len(fields) else []
 
 
+def _named_steps(request, window):
+    """Keep the original field IDs if a named form is filled one edit at a time."""
+    pairs = _named_text_request(request)
+    if window is None or len(pairs) < 2:
+        return []
+
+    steps = []
+    roles = ("Edit", "Document", "ComboBox")
+    for label, value in pairs:
+        target = _named_control(window, label, roles)
+        if not target:
+            return []
+        steps.append(("type_text", (label, target, roles, value)))
+
+    # A repeated field could ask for two different final values.
+    targets = {check[1][0] for _, check in steps}
+    return steps if len(targets) == len(steps) else []
+
+
+def _matches_step(step, current, name, arguments):
+    """Only count an exact write to the same named field."""
+    tool, check = step
+    label, target, roles, value = check
+    return (
+        name == tool
+        and tuple(arguments["node_id"]) == target[0]
+        and _named_control(current, label, roles) == target
+        and arguments["text"] == value
+    )
+
+
 def _verify_local_completion(before, after, name, checks):
     """Read all the requested values or control states again after the action."""
     if before["window_id"] != after["window_id"]:
@@ -892,6 +923,8 @@ def _run_desktop_request(request, state):
     # Track confirmed writes and saves so a reply alone cannot prove success.
     verified_write = None
     pending_fields = {}
+    named_steps = _named_steps(request, observation)
+    finished_steps = 0
     verified_file = None
     created_paths = []
 
@@ -927,6 +960,8 @@ def _run_desktop_request(request, state):
         # A completion claim must agree with the results we checked locally.
         if name == "reply":
             if arguments["done"]:
+                if named_steps and finished_steps:
+                    raise RuntimeError("More named controls still need verification.")
                 if pending_fields:
                     raise RuntimeError("Some fields from an interrupted group were never verified.")
                 for path, version in saved_versions.items():
@@ -968,6 +1003,13 @@ def _run_desktop_request(request, state):
             step["tool"] in ("observe", "find_controls", "inspect_control") for step in history
         ):
             local_proof = _local_completion(request, observation, name, arguments)
+
+        # A separate write needs a fresh form before the next decision.
+        if named_steps and name not in ("observe", "find_controls", "inspect_control"):
+            if _matches_step(named_steps[finished_steps], observation, name, arguments):
+                finished_steps += 1
+            else:
+                named_steps = []  # Another plan needs the normal completion checks.
 
         group_reading = None
         # STEP 4: Run the chosen tool in the matching branch below.
@@ -1183,6 +1225,15 @@ def _run_desktop_request(request, state):
             check_cancelled(state)
             record_outcome("verified")
             return message
+
+        if named_steps and finished_steps == len(named_steps) and not pending_fields:
+            check_cancelled(state)
+            after = _observe(state)
+            for tool, check in named_steps:
+                _verify_local_completion(observation, after, tool, [check])
+            check_cancelled(state)
+            record_outcome("verified")
+            return _completion_message([check for _, check in named_steps])
 
         # Keep only the latest rejected draft so the model can fix its word count.
         for entry in history:

@@ -1032,6 +1032,30 @@ def test_writing_rules_follow_the_current_window():
             assert "write_file.done" in rules and "Verify all outcomes" in rules
 
 
+def test_split_field_writes_finish_only_after_both_values_match():
+    """If typing in City resets Name, a successful City write cannot prove the whole task."""
+    form = {"window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"'}
+    steps = [
+        {"tool": "type_text", "arguments": {"node_id": [1], "text": "Ada"}},
+        {"tool": "type_text", "arguments": {"node_id": [2], "text": "Oslo"}},
+    ]
+    request = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+    for name in ("Ada", "Reset"):
+        with ExitStack() as stack:
+            tools = _tools(stack)
+            tools["_observe"].return_value = form
+            tools["get_desktop_action"].side_effect = steps
+            tools["read_text"].side_effect = [name, "Oslo"]
+            state = {"window": object()}
+            if name == "Ada":
+                assert agent.run_desktop_agent(request, state) == 'Updated and verified "Name", "City".'
+                assert state["last_metrics"]["outcome"] == "verified"
+            else:
+                with unittest.TestCase().assertRaisesRegex(RuntimeError, "changed after typing"):
+                    agent.run_desktop_agent(request, state)
+            assert tools["get_desktop_action"].call_count == tools["type_text"].call_count == 2
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
@@ -1039,6 +1063,7 @@ def load_tests(loader, tests, pattern):
         test_typing_menu_matches_current_fields_and_rejects_other_targets,
         test_empty_search_can_recover_without_offering_unusable_ids,
         test_writing_rules_follow_the_current_window,
+        test_split_field_writes_finish_only_after_both_values_match,
         test_named_group_skips_only_the_last_full_read,
         test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
         test_literal_words_in_a_named_field_are_not_a_length_rule,
