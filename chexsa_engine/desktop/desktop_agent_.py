@@ -1354,8 +1354,15 @@ def _run_desktop_request(request, state):
             if expected_words is not None and count != expected_words:
                 result = f"Nothing typed: the text has {count} words; the request requires {expected_words}. Revise the text first."
             else:
-                result = type_text(observation, arguments["node_id"], arguments["text"])
                 target = tuple(arguments["node_id"])
+                # Some forms copy a value into the new field during the redraw.
+                if changed and _text_matches(
+                    read_text(observation, target), arguments["text"], allow_paragraph_mark=False,
+                ):
+                    result = "The replacement already contains the requested text. No input was sent."
+                else:
+                    check_cancelled(state)
+                    result = type_text(observation, arguments["node_id"], arguments["text"])
                 if pending_fields.get(target) == arguments["text"]:
                     pending_fields.pop(target)
                 verified_write = {

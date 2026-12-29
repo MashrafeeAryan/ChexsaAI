@@ -1268,7 +1268,7 @@ def test_redrawn_field_gets_one_focused_decision_and_fresh_verification():
         keys.side_effect = [{(2,): "city"}, {(3,): "city"}, {(3,): "city"}]
         tools["_observe"].side_effect = [first, changed, fresh, dict(fresh)]
         tools["get_desktop_action"].side_effect = choices
-        tools["read_text"].side_effect = ["Ada", "Ada", "Ada", "Oslo"]
+        tools["read_text"].side_effect = ["Ada", "Ada", "Old", "Ada", "Oslo"]
         state = {"window": object()}
 
         assert agent.run_desktop_agent(goal, state) == 'Updated and verified "Name", "Town".'
@@ -1291,7 +1291,7 @@ def test_group_resumes_only_the_unfinished_field_in_actual_write_order():
         keys.side_effect = [{(1,): "name"}, {(3,): "name"}, {(3,): "name"}]
         group = stack.enter_context(patch.object(agent, "_type_field_group", return_value=(fields[:1], changed)))
         tools["_observe"].side_effect = [first, changed, dict(changed)]
-        tools["read_text"].side_effect = ["Oslo", "Oslo", "Oslo", "Ada"]
+        tools["read_text"].side_effect = ["Oslo", "Oslo", "Old", "Oslo", "Ada"]
         tools["get_desktop_action"].side_effect = [
             {"tool": "type_fields", "arguments": {"fields": fields}},
             {"tool": "type_text", "arguments": {"node_id": [3], "text": "Ada"}},
@@ -1334,8 +1334,30 @@ def test_uncertain_redraw_never_replays_a_write_or_accepts_a_guess():
             assert tools["get_desktop_action"].call_count == calls
 
 
+def test_redrawn_field_already_filled_needs_no_repeated_write():
+    """Read back the new field and both final values even when no second input was needed."""
+    first = {"title": "Form", "window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"'}
+    after = dict(first, elements='[1] Edit "Name"\n[3] Edit "Town"', controls={(1,): 1, (3,): 3})
+    with ExitStack() as stack:
+        tools = _tools(stack)
+        keys = stack.enter_context(patch.object(agent, "form_field_keys"))
+        keys.side_effect = [{(2,): "city"}, {(3,): "city"}, {(3,): "city"}]
+        tools["_observe"].side_effect = [first, after, dict(after), dict(after)]
+        tools["read_text"].side_effect = ["Ada", "Ada", "Oslo", "Ada", "Oslo"]
+        tools["get_desktop_action"].side_effect = [
+            {"tool": "type_text", "arguments": {"node_id": [1], "text": "Ada"}},
+            {"tool": "type_text", "arguments": {"node_id": [3], "text": "Oslo"}},
+        ]
+        state = {"window": object()}
+        goal = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+        assert agent.run_desktop_agent(goal, state) == 'Updated and verified "Name", "Town".'
+        tools["type_text"].assert_called_once_with(first, [1], "Ada")
+        assert tools["read_text"].call_count == 5 and state["last_metrics"]["outcome"] == "verified"
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_redrawn_field_already_filled_needs_no_repeated_write,
         test_uncertain_redraw_never_replays_a_write_or_accepts_a_guess,
         test_group_resumes_only_the_unfinished_field_in_actual_write_order,
         test_redrawn_field_gets_one_focused_decision_and_fresh_verification,
