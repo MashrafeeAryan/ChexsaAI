@@ -129,6 +129,25 @@ for later input. Missing controls, duplicate names, dialogs, and unavailable
 state trigger a full read. Chexsa still reads the full form between group
 writes so it can catch a changed layout before the next action.
 
+### When a Windows form redraws
+
+A request like `Fill "Name" with "Ada" and "City" with "Oslo"` can survive
+a form that replaces City with Town after the Name edit. This covers exact
+named requests of two to four steps, including interrupted groups.
+
+- Check the earlier results in the same window. Stop if any value changed.
+- Match the field by its unique app-provided automation ID. Its new runtime
+  ID is the only target Chexsa can use for the next input.
+- Ask about just the unfinished edit. The decision must use the shown
+  replacement and the user's original value. The only other choice is to stop.
+- Read the form again before typing. If the replacement already has the value,
+  skip the write. Check every requested result before reporting completion.
+
+A missing editor can get one extra reading. Missing identity evidence,
+ambiguous matches, protected fields and a second replacement stop the task.
+The app must expose an editable field or a writable combo box. Selecting a
+choice in a list and submitting the form require separate actions.
+
 ## Continuing a browser request
 
 - Enter **`/continue`** (or `/resume`) after Stop, an API error, or the decision limit.

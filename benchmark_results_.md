@@ -466,3 +466,32 @@ live inference and network calls. Scripted choices test execution and prompt
 size. Live planning accuracy and billed usage need separate measurements.
 
 Run with `python tests/desktop_actions_integration_.py --prompt-benchmark --baseline 1df5fec --repeat 5 --tokenizer PATH`.
+
+## Resume a Windows form after it replaces a field
+
+Chexsa verified **15/15 completable requests**, up from **5/15** at `c1d3ad9`.
+Both versions stopped on all five runs where the app cleared a completed
+value. Neither wrote to the old City ID or repeated Name.
+
+| Case (five runs each) | Verified before / after | Calls | Input tokens | Output tokens | Median local ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stable group | 5 / 5 | 5 → 5 | 11,320 → 11,320 | 280 → 280 | 1,415.8 → 1,465.2 |
+| Separate edits, redraw | 0 / 5 | 10 → 10 | 22,805 → 12,905 | 305 → 305 | 992.4 → 2,176.5 |
+| Group interrupted by redraw | 0 / 5 | 15 → 10 | 34,495 → 12,905 | 555 → 435 | 1,608.5 → 2,250.1 |
+| Earlier value lost | 0 / 0 | 10 → 5 | 22,805 → 11,320 | 305 → 150 | 972.7 → 1,079.1 |
+| **All 20 attempts** | **5 / 15** | **40 → 30** | **91,425 → 48,450** | **1,445 → 1,170** | |
+
+Total scripted text tokens fell **46.6%** (92,870 → 49,620). Local task time
+rose from **25.51 to 35.11 seconds** across all attempts. The earlier controller
+stopped before the second edit in the separate case. In the group case, it
+filled the new field but could not clear the old pending ID. The new version
+made 60 full reads versus 45, including checks before sending more input.
+
+The comparison used the same disposable Win32 form and alternated execution
+order. City became Town with the same unique automation ID and a new runtime
+ID. Independent native reads checked actual field values and unrelated
+controls. Scripted decisions and local GPT-OSS counts include tool definitions
+and replies. Live model accuracy, network latency, caching and billing were
+outside this measurement. No live tokens were used.
+
+Run `python tests/desktop_actions_integration_.py --redraw-benchmark --baseline c1d3ad9 --repeat 5 --tokenizer PATH`.
