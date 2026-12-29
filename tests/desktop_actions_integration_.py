@@ -42,6 +42,19 @@ def fixture():
                 win32gui.DestroyWindow(popup)
                 popup = None
             return 0
+        if message == win32con.WM_APP + 3:
+            # Replace the actual editor. Its app ID stays 202 but its runtime ID changes.
+            old = win32gui.GetDlgItem(handle, 202)
+            win32gui.DestroyWindow(old)
+            win32gui.SetWindowText(win32gui.GetDlgItem(handle, 402), "Town" if word else "City")
+            edit = win32gui.CreateWindow(
+                "EDIT", "Old content", child | win32con.WS_BORDER,
+                20, 180, 530, 70, handle, 202, definition.hInstance, None,
+            )
+            # Keep the original label immediately before the edit in tab order.
+            win32gui.SetWindowPos(edit, win32gui.GetDlgItem(handle, 402), 0, 0, 0, 0,
+                                  win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE)
+            return 0
         if message == win32con.WM_DESTROY:
             win32gui.PostQuitMessage(0)
             return 0
@@ -516,6 +529,7 @@ def test_document_handoffs(*, compare=False, repeat=1, tokenizer=None):
 
 def measure_local_completion(
     engine, window, handle, request, steps, expected, tokenizer, *, read_only=False, opens_popup=False,
+    redraw=False, expected_stop=None, reset_first=False,
 ):
     """Run scripted choices on real controls, then check their values outside Chexsa."""
     import json
@@ -525,6 +539,8 @@ def measure_local_completion(
     from unittest.mock import Mock, patch
 
     win32gui.SendMessage(handle, win32con.WM_APP + 2, 0, 0)
+    if redraw:
+        win32gui.SendMessage(handle, win32con.WM_APP + 3, 0, 0)
     name, city, box = (win32gui.GetDlgItem(handle, number) for number in (201, 202, 302))
     for edit in (name, city):
         win32gui.SendMessage(edit, win32con.WM_SETTEXT, 0, "Old content")
@@ -546,7 +562,16 @@ def measure_local_completion(
 
     def choose(**kwargs):
         """Keep only the fixture request and its scripted tool call for token counting."""
-        tool, arguments = choices[next(remaining)]
+        step = next(remaining)
+        tool, arguments = choices[step]
+        if redraw and step == "city":
+            # Read the actual new ID from the prompt. A script cannot see local controls.
+            elements = json.loads(kwargs["messages"][-1]["content"])["window"]["elements"]
+            matches = [line for line in elements.splitlines() if '] Edit "Town"' in line]
+            assert len(matches) == 1, elements
+            target = json.loads(matches[0].partition("] ")[0] + "]")
+            assert target != ids["202"]
+            arguments = dict(arguments, node_id=target)
         assert tool in {item["function"]["name"] for item in kwargs["tools"]}, tool
         # The script must be able to see the IDs it uses, just like a real decision.
         payload = json.loads(kwargs["messages"][-1]["content"])
@@ -570,17 +595,25 @@ def measure_local_completion(
     error = None
     type_text_input = engine.type_text
 
-    def write_then_open_popup(*args):
-        """Open a real owned popup immediately after the edit succeeds."""
+    writes = []
+
+    def write_and_update_form(*args):
+        """Change the fixture after a verified edit, and count every write attempt."""
+        writes.append(args[1])
         result = type_text_input(*args)
-        win32gui.SendMessage(handle, win32con.WM_APP + 2, 1, 0)
+        if opens_popup:
+            win32gui.SendMessage(handle, win32con.WM_APP + 2, 1, 0)
+        if redraw and args[1] == ids["201"]:
+            win32gui.SendMessage(handle, win32con.WM_APP + 3, 1, 0)
+            if reset_first:
+                win32gui.SendMessage(name, win32con.WM_SETTEXT, 0, "Cleared")
         return result
 
     with (
         patch.object(engine, "_client", client),
         patch.dict(os.environ, {"LLM_MODEL": "fixture"}),
         patch.object(engine, "read_window", wraps=engine.read_window) as full_read,
-        patch.object(engine, "type_text", write_then_open_popup if opens_popup else type_text_input),
+        patch.object(engine, "type_text", write_and_update_form),
     ):
         start = perf_counter()
         try:
@@ -589,18 +622,26 @@ def measure_local_completion(
             error = str(failure)
         elapsed = perf_counter() - start
 
+    if redraw:
+        city = win32gui.GetDlgItem(handle, 202)
+        assert writes.count(ids["201"]) == 1 and ids["202"] not in writes
+        assert len(writes) == (1 if expected[1] == "Old content" else 2), writes
+
     actual = (_edit_text(name), _edit_text(city), win32gui.SendMessage(box, win32con.BM_GETCHECK, 0, 0))
     outcome = state["last_metrics"]["outcome"]
     assert actual == expected, (request, actual, expected, error)
     assert win32gui.GetWindowText(win32gui.GetDlgItem(handle, 301)) == "0,0"
     assert client.chat.completions.create.call_count == len(calls)
-    if read_only:
+    if expected_stop:
+        assert error and expected_stop in error and outcome == "failed", (error, outcome)
+    elif read_only:
         assert error and "read-only" in error and outcome == "failed", (error, outcome)
     else:
         assert error is None, (request, error)
 
     return {
         "calls": len(calls),
+        "blocked": error is not None,
         "full_reads": full_read.call_count,
         "observation_seconds": state["last_metrics"]["seconds"].get("observation", 0),
         "seconds": elapsed,
@@ -623,6 +664,7 @@ def completion_benchmark_cli():
     parser.add_argument("--completion-benchmark", action="store_true")
     parser.add_argument("--reading-benchmark", action="store_true")
     parser.add_argument("--prompt-benchmark", action="store_true")
+    parser.add_argument("--redraw-benchmark", action="store_true")
     parser.add_argument("--baseline", required=True, help="Git commit to compare against")
     parser.add_argument("--tokenizer", type=Path, required=True)
     parser.add_argument("--repeat", type=int, choices=range(1, 21), default=5)
@@ -648,8 +690,18 @@ def completion_benchmark_cli():
             ("ordinary request", "Enter Ada in Name, then turn on Alerts.",
              ["text", "check", "reply"], ("Ada", "Old content", 1)),
         ])
-    crowded = args.reading_benchmark or args.prompt_benchmark
-    if crowded:
+    crowded = args.reading_benchmark or args.prompt_benchmark or args.redraw_benchmark
+    if args.redraw_benchmark:
+        goal = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+        split = ["text", "city", "reply"]
+        group = ["fields", "city", "reply"]
+        cases = [
+            ("stable group", goal, group, ("Ada", "Oslo", 0)),
+            ("split redraw", goal, split, ("Ada", "Oslo", 0)),
+            ("group redraw", goal, group, ("Ada", "Oslo", 0)),
+            ("lost value", goal, split, ("Cleared", "Old content", 0)),
+        ]
+    elif crowded:
         cases.append(("popup fallback", 'Set "Name" to "Ada"', ["text", "reply"], ("Ada", "Old content", 0)))
     fixture_mode = "--reading-fixture" if crowded else "--completion-fixture"
     with subprocess.Popen(
@@ -665,13 +717,40 @@ def completion_benchmark_cli():
                 for index in range(args.repeat):
                     order = versions if index % 2 == 0 else versions[::-1]
                     for version, engine in order:
+                        expected_stop = None
+                        values = expected
+                        if args.redraw_benchmark and version == "baseline" and case != "stable group":
+                            # The old controller stopped at the new ID or kept the missing old ID pending.
+                            expected_stop = "never verified" if case == "group redraw" else "named form"
+                            if case == "split redraw":
+                                values = ("Ada", "Old content", 0)
+                        elif case == "lost value":
+                            expected_stop = "changed after typing"
+
                         sample = measure_local_completion(
-                            engine, window, handle, request, steps, expected, tokenizer,
+                            engine, window, handle, request, steps, values, tokenizer,
+                            redraw=args.redraw_benchmark and case != "stable group",
+                            expected_stop=expected_stop, reset_first=case == "lost value",
                             read_only=case == "read-only", opens_popup=case == "popup fallback",
                         )
                         samples[version].append(sample)
 
                 for version, results in samples.items():
+                    if args.redraw_benchmark:
+                        passed = sum(result["native_local_finish"] for result in results)
+                        blocked = sum(result["blocked"] for result in results)
+                        assert passed + blocked == len(results)
+                        print(json.dumps({
+                            "case": case, "version": version, "runs": len(results),
+                            "verified": passed, "stopped": blocked,
+                            "median_ms": round(1000 * median(result["seconds"] for result in results), 1),
+                            "totals": {
+                                key: sum(result[key] for result in results)
+                                for key in ("calls", "input_tokens", "output_tokens", "full_reads", "seconds")
+                            },
+                        }), flush=True)
+                        continue
+
                     exact = case in ("text", "fields", "checkbox", "popup fallback")
                     early = exact and (version == "current" or crowded)
                     # Older reading runs still use the earlier controller for their baseline.
@@ -723,7 +802,7 @@ def handoff_cli():
 
 
 if __name__ == "__main__":
-    benchmarks = ("--completion-benchmark", "--reading-benchmark", "--prompt-benchmark")
+    benchmarks = ("--completion-benchmark", "--reading-benchmark", "--prompt-benchmark", "--redraw-benchmark")
     if any(flag in sys.argv for flag in benchmarks):
         completion_benchmark_cli()
     elif "--handoff" in sys.argv or "--handoff-benchmark" in sys.argv:
