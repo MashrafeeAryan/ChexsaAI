@@ -884,6 +884,30 @@ def _check_form_progress(reading, window_id, completed):
         _verify_local_completion(reading, reading, tool, [check])
 
 
+def _resume_edit(state, reading, window_id, steps, index, original_keys):
+    """Ask about the replacement once, then refresh and check again before any input."""
+    step = steps[index]
+    _check_form_progress(reading, window_id, steps[:index])
+    replacement = _replacement_field(reading, step[1], original_keys)
+    if not replacement:
+        raise RuntimeError("The named form changed. I could not identify one safe replacement.")
+
+    check_cancelled(state)
+    action = _ask_about_edit(reading, step, replacement, index)
+    check_cancelled(state)
+    updated = ("type_text", replacement)
+    if action["tool"] != "type_text" or not _matches_step(updated, reading, action["tool"], action["arguments"]):
+        raise RuntimeError("The new field or value was not confirmed. Please check the form.")
+
+    # The app can redraw again while the model is deciding. Never resend the old action.
+    current = _observe(state)
+    check_cancelled(state)
+    _check_form_progress(current, window_id, steps[:index])
+    if _replacement_field(current, step[1], original_keys) != replacement:
+        raise RuntimeError("The replacement changed again. No more input was sent.")
+    return action, current, updated
+
+
 def _completion_message(checks):
     """Report the verified control names without repeating field values."""
     labels = ", ".join(json.dumps(label, ensure_ascii=False) for label, _, _, _ in checks)
@@ -1002,6 +1026,7 @@ def _run_desktop_request(request, state):
     pending_fields = {}
     original_window = observation["window_id"] if named_steps else None
     finished_steps = 0
+    original_keys = {}
     verified_file = None
     created_paths = []
 
@@ -1030,11 +1055,25 @@ def _run_desktop_request(request, state):
             if named_steps:
                 original_window = observation["window_id"]
 
-        view = _window_view(observation, previous, request, search)
-        if offer_files:
-            action = get_desktop_action(request, view, history, recent_files=remembered)
+        if named_steps and not finished_steps and not original_keys:
+            original_keys = form_field_keys(observation)
+
+        # Only a verified earlier write can start a recovery decision.
+        changed = False
+        if named_steps and finished_steps and original_keys:
+            tool, (label, target, roles, _) = named_steps[finished_steps]
+            changed = tool == "type_text" and _named_control(observation, label, roles) != target
+
+        if changed:
+            action, observation, named_steps[finished_steps] = _resume_edit(
+                state, observation, original_window, named_steps, finished_steps, original_keys,
+            )
         else:
-            action = get_desktop_action(request, view, history)
+            view = _window_view(observation, previous, request, search)
+            if offer_files:
+                action = get_desktop_action(request, view, history, recent_files=remembered)
+            else:
+                action = get_desktop_action(request, view, history)
         search = None
         check_cancelled(state)
         name, arguments = action["tool"], action["arguments"]

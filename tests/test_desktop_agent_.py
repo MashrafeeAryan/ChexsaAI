@@ -1252,8 +1252,37 @@ def test_redrawn_form_rechecks_text_and_state_without_writing():
         write.assert_not_called()
 
 
+def test_redrawn_field_gets_one_focused_decision_and_fresh_verification():
+    """The first write stays done and the second uses the reading taken after the decision."""
+    first = {"title": "Form", "window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"'}
+    changed = dict(first, controls={(1,): 1, (3,): 3}, elements='[1] Edit "Name"\n[3] ComboBox "Town"')
+    fresh = dict(changed)
+    goal = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+    choices = [
+        {"tool": "type_text", "arguments": {"node_id": [1], "text": "Ada"}},
+        {"tool": "type_text", "arguments": {"node_id": [3], "text": "Oslo"}},
+    ]
+    with ExitStack() as stack:
+        tools = _tools(stack)
+        keys = stack.enter_context(patch.object(agent, "form_field_keys"))
+        keys.side_effect = [{(2,): "city"}, {(3,): "city"}, {(3,): "city"}]
+        tools["_observe"].side_effect = [first, changed, fresh, dict(fresh)]
+        tools["get_desktop_action"].side_effect = choices
+        tools["read_text"].side_effect = ["Ada", "Ada", "Ada", "Oslo"]
+        state = {"window": object()}
+
+        assert agent.run_desktop_agent(goal, state) == 'Updated and verified "Name", "Town".'
+        assert state["last_metrics"]["outcome"] == "verified"
+        assert tools["type_text"].call_count == tools["get_desktop_action"].call_count == 2
+        assert tools["type_text"].call_args.args[0] is fresh
+        assert tools["type_text"].call_args.args[1:] == ([3], "Oslo")
+        retry = tools["get_desktop_action"].call_args.args
+        assert retry[0] == 'Set "City" to "Oslo"' and "Ada" not in str(retry)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_redrawn_field_gets_one_focused_decision_and_fresh_verification,
         test_redrawn_form_rechecks_text_and_state_without_writing,
         test_recovery_only_sends_one_field_and_its_literal_value,
         test_replacement_requires_one_unique_app_key_and_a_fresh_target,
