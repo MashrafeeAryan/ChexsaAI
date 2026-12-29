@@ -513,20 +513,28 @@ def test_form_keys_require_unique_live_windows_fields():
     """A repeated ID, stale reading, or incomplete window cannot identify a new field."""
     reading, field = _reading()
     field.element_info.automation_id = "contact.city"
-    assert desktop_.form_field_keys(reading) == {(42, 1): "contact.city"}
-    other = Mock()
-    other.element_info = SimpleNamespace(
-        runtime_id=(42, 2), control_type="ComboBox", name="Region", automation_id="contact.city",
-    )
-    other.top_level_parent.return_value = reading["window"]
-    reading["window"].descendants.return_value = [field, other]
-    fresh = desktop_.read_window(reading["window"])
-    assert desktop_.form_field_keys(reading) == {}
-    assert desktop_.form_field_keys(fresh) == {}
-    other.element_info.automation_id = " "
-    assert desktop_.form_field_keys(fresh) == {(42, 1): "contact.city"}
-    fresh["unavailable_controls"] = 1
-    assert desktop_.form_field_keys(fresh) == {}
+    field.element_info.element = SimpleNamespace(CurrentIsPassword=False)
+    with patch.object(desktop_, "_can_probe_window", return_value=False):
+        assert desktop_.form_field_keys(reading) == {}
+
+    with patch.object(desktop_, "_can_probe_window", return_value=True):
+        assert desktop_.form_field_keys(reading) == {(42, 1): "contact.city"}
+        field.element_info.element.CurrentIsPassword = True
+        assert desktop_.form_field_keys(reading) == {}
+        field.element_info.element.CurrentIsPassword = False
+        other = Mock()
+        other.element_info = SimpleNamespace(
+            runtime_id=(42, 2), control_type="ComboBox", name="Region", automation_id="contact.city",
+        )
+        other.top_level_parent.return_value = reading["window"]
+        reading["window"].descendants.return_value = [field, other]
+        fresh = desktop_.read_window(reading["window"])
+        assert desktop_.form_field_keys(reading) == {}
+        assert desktop_.form_field_keys(fresh) == {}
+        other.element_info.automation_id = " "
+        assert desktop_.form_field_keys(fresh) == {(42, 1): "contact.city"}
+        fresh["unavailable_controls"] = 1
+        assert desktop_.form_field_keys(fresh) == {}
 
 
 def load_tests(loader, tests, pattern):

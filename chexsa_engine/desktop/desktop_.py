@@ -228,7 +228,10 @@ def form_field_keys(observation):
         return {}
 
     keys = {}
+    protected = set()
     try:
+        if not _can_probe_window(observation):
+            return {}
         for node, control in observation.get("controls", {}).items():
             info = control.element_info
             if info.control_type not in ("Edit", "Document", "ComboBox"):
@@ -237,12 +240,18 @@ def form_field_keys(observation):
             if not isinstance(key, str) or not key.strip():
                 continue
             _get_control(observation, node, require_enabled=False)
+            # Count protected fields for ambiguity, but never use them as replacements.
             keys[node] = key
-    except (AttributeError, COMError, OSError, RuntimeError):
+            if info.element.CurrentIsPassword:
+                protected.add(node)
+    except (AttributeError, COMError, OSError, RuntimeError, win32gui.error):
         return {}  # Missing evidence can never authorize a replacement.
 
     counts = Counter(keys.values())
-    return {node: key for node, key in keys.items() if counts[key] == 1}
+    return {
+        node: key for node, key in keys.items()
+        if counts[key] == 1 and node not in protected
+    }
 
 
 def _get_control(observation, node_id, *, require_enabled=True):
