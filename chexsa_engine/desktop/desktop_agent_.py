@@ -894,6 +894,20 @@ def _resume_edit(state, reading, window_id, steps, index, original_keys):
     """Ask about the replacement once, then refresh and check again before any input."""
     step = steps[index]
     _check_form_progress(reading, window_id, steps[:index])
+    old_id = step[1][1][0]
+    # Some apps remove the old field one frame before showing the new one.
+    # Only wait when no new editor has appeared. Never retry an ambiguous match.
+    edits = {node for node, role in _shown_roles(reading["elements"]).items() if role in step[1][2]}
+    if (
+        old_id in original_keys and old_id not in reading.get("controls", {})
+        and not reading.get("unavailable_controls") and edits.issubset(original_keys)
+    ):
+        check_cancelled(state)
+        sleep(0.12)
+        check_cancelled(state)
+        reading = _observe(state)
+        _check_form_progress(reading, window_id, steps[:index])
+
     replacement = _replacement_field(reading, step[1], original_keys)
     if not replacement:
         raise RuntimeError("The named form changed. I could not identify one safe replacement.")

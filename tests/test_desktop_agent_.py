@@ -1355,8 +1355,37 @@ def test_redrawn_field_already_filled_needs_no_repeated_write():
         assert tools["read_text"].call_count == 5 and state["last_metrics"]["outcome"] == "verified"
 
 
+def test_missing_editor_waits_once_and_never_replays_the_first_value():
+    """If a field disappears for one frame, read once more before requesting a decision."""
+    before = {"title": "Form", "window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"'}
+    gap = dict(before, controls={(1,): 1}, elements='[1] Edit "Name"')
+    later = dict(before, controls={(1,): 1, (3,): 3}, elements='[1] Edit "Name"\n[3] Edit "Town"')
+    goal = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+    for returns in (True, False):
+        with ExitStack() as stack:
+            tools = _tools(stack)
+            nap = stack.enter_context(patch.object(agent, "sleep"))
+            keys = stack.enter_context(patch.object(agent, "form_field_keys"))
+            keys.side_effect = [{(1,): "name", (2,): "city"}, {(3,): "city"}, {(3,): "city"}]
+            tools["_observe"].side_effect = [before, gap, later if returns else gap, later, later]
+            tools["read_text"].side_effect = ["Ada", "Ada", "Ada", "Old", "Ada", "Oslo"]
+            tools["get_desktop_action"].side_effect = [
+                {"tool": "type_text", "arguments": {"node_id": [1], "text": "Ada"}},
+                {"tool": "type_text", "arguments": {"node_id": [3], "text": "Oslo"}},
+            ]
+            if returns:
+                assert agent.run_desktop_agent(goal, {"window": object()}) == 'Updated and verified "Name", "Town".'
+            else:
+                with unittest.TestCase().assertRaisesRegex(RuntimeError, "safe replacement"):
+                    agent.run_desktop_agent(goal, {"window": object()})
+            nap.assert_called_once()
+            assert tools["type_text"].call_count == tools["get_desktop_action"].call_count == 1 + int(returns)
+            assert tools["_observe"].call_count == (5 if returns else 3)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_missing_editor_waits_once_and_never_replays_the_first_value,
         test_redrawn_field_already_filled_needs_no_repeated_write,
         test_uncertain_redraw_never_replays_a_write_or_accepts_a_guess,
         test_group_resumes_only_the_unfinished_field_in_actual_write_order,
