@@ -805,7 +805,7 @@ def _replacement_field(reading, check, original_keys):
     """Find one live replacement. A similar name or the same position is not enough."""
     label, (old_id, old_role), roles, value = check
     key = original_keys.get(old_id)
-    if not key or old_id in reading["controls"] or old_role == "Document":
+    if not key or old_id in reading.get("controls", {}) or old_role == "Document":
         return None
 
     current = form_field_keys(reading)
@@ -824,8 +824,14 @@ def _replacement_field(reading, check, original_keys):
         new_label, _ = json.JSONDecoder().raw_decode(detail)
         if not new_label.strip() or _named_control(reading, new_label, roles) != (candidate, role):
             return None
-        if new_label != label and _named_control(reading, label, roles):
-            return None
+        # A disabled or repeated old label is still a competing field.
+        if new_label != label:
+            old_name = json.dumps(label, ensure_ascii=False)
+            if any(
+                line.partition("] ")[2].startswith(tuple(f"{role} {old_name}" for role in roles))
+                for line in reading["elements"].split("\n")
+            ):
+                return None
         return new_label, (candidate, role), roles, value
     return None
 
@@ -896,7 +902,9 @@ def _resume_edit(state, reading, window_id, steps, index, original_keys):
     action = _ask_about_edit(reading, step, replacement, index)
     check_cancelled(state)
     updated = ("type_text", replacement)
-    if action["tool"] != "type_text" or not _matches_step(updated, reading, action["tool"], action["arguments"]):
+    if action["tool"] != "type_text" or not _matches_step(
+        updated, reading, action["tool"], action["arguments"],
+    ):
         raise RuntimeError("The new field or value was not confirmed. Please check the form.")
 
     # The app can redraw again while the model is deciding. Never resend the old action.
@@ -1060,7 +1068,7 @@ def _run_desktop_request(request, state):
 
         # Only a verified earlier write can start a recovery decision.
         changed = False
-        if named_steps and finished_steps and original_keys:
+        if named_steps and finished_steps and "controls" in observation:
             tool, (label, target, roles, _) = named_steps[finished_steps]
             changed = tool == "type_text" and _named_control(observation, label, roles) != target
 

@@ -1305,8 +1305,38 @@ def test_group_resumes_only_the_unfinished_field_in_actual_write_order():
         assert tools["get_desktop_action"].call_count == 2
 
 
+def test_uncertain_redraw_never_replays_a_write_or_accepts_a_guess():
+    """Only the original value and one stable, confirmed replacement can receive input."""
+    form = {"title": "Form", "window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"'}
+    changed = dict(form, elements='[1] Edit "Name"\n[3] Edit "Town"', controls={(1,): 1, (3,): 3})
+    task = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+    first = {"tool": "type_text", "arguments": {"node_id": [1], "text": "Ada"}}
+    choice = {"tool": "type_text", "arguments": {"node_id": [3], "text": "Oslo"}}
+    for reading, decision, value, calls in (
+        (dict(changed, elements=changed["elements"] + '\n[9] Edit "Town"'), choice, "Ada", 1),
+        (dict(changed, elements=changed["elements"] + '\n[9] Edit "City" | disabled'), choice, "Ada", 1),
+        (changed, choice, "Lost", 1),
+        (changed, first, "Ada", 2),
+        (changed, {"tool": "reply", "arguments": {"done": True, "text": "Done"}}, "Ada", 2),
+        (changed, {"tool": "type_text", "arguments": {"node_id": [3], "text": "Lima"}}, "Ada", 2),
+        (changed, choice, "Ada", 2),
+    ):
+        with ExitStack() as stack:
+            tools = _tools(stack)
+            keys = stack.enter_context(patch.object(agent, "form_field_keys"))
+            keys.side_effect = [{(2,): "city"}, {(3,): "city"}, {(3,): "other"}]
+            tools["_observe"].side_effect = [form, reading, reading]
+            tools["get_desktop_action"].side_effect = [first, decision]
+            tools["read_text"].return_value = value
+            with unittest.TestCase().assertRaisesRegex(RuntimeError, "replacement|after typing|not confirmed"):
+                agent.run_desktop_agent(task, {"window": object()})
+            tools["type_text"].assert_called_once_with(form, [1], "Ada")
+            assert tools["get_desktop_action"].call_count == calls
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_uncertain_redraw_never_replays_a_write_or_accepts_a_guess,
         test_group_resumes_only_the_unfinished_field_in_actual_write_order,
         test_redrawn_field_gets_one_focused_decision_and_fresh_verification,
         test_redrawn_form_rechecks_text_and_state_without_writing,
