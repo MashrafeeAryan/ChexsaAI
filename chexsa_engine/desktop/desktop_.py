@@ -224,7 +224,7 @@ def form_field_keys(observation):
 
     A key helps compare two readings. Only the current runtime ID can receive input.
     """
-    if observation.get("unavailable_controls"):
+    if observation.get("unavailable_controls") or not observation.get("window"):
         return {}
 
     keys = {}

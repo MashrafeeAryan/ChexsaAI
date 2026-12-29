@@ -512,6 +512,7 @@ def test_named_read_defers_for_popups_and_window_changes():
 def test_form_keys_require_unique_live_windows_fields():
     """A repeated ID, stale reading, or incomplete window cannot identify a new field."""
     reading, field = _reading()
+    assert desktop_.form_field_keys({"controls": {(42, 1): field}}) == {}
     field.element_info.automation_id = "contact.city"
     field.element_info.element = SimpleNamespace(CurrentIsPassword=False)
     with patch.object(desktop_, "_can_probe_window", return_value=False):
