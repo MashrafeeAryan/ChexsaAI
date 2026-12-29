@@ -1170,8 +1170,24 @@ def test_correct_first_group_can_still_finish_locally():
         assert tools["read_text"].call_count == 2
 
 
+def test_named_form_starts_when_the_first_window_opens():
+    """Opening the app cannot bypass a wrong-field check on the first edit."""
+    form = {"window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"'}
+    with ExitStack() as stack:
+        tools = _tools(stack)
+        tools["_observe"].return_value = form
+        tools["get_desktop_action"].side_effect = [
+            {"tool": "open_app", "arguments": {"executable": "sample.exe"}},
+            {"tool": "type_text", "arguments": {"node_id": [2], "text": "Ada"}},
+        ]
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "named form"):
+            agent.run_desktop_agent('Set "Name" to "Ada" and then set "City" to "Oslo"', {})
+        tools["type_text"].assert_not_called()
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_named_form_starts_when_the_first_window_opens,
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
         test_control_names_cannot_offer_extra_tools,
         test_typing_menu_matches_current_fields_and_rejects_other_targets,

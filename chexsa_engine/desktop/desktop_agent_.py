@@ -959,6 +959,12 @@ def _run_desktop_request(request, state):
     for step in range(10):  # Fixed limit; the CLI does not need timeout or step settings.
         check_cancelled(state)
         state["model_calls"] = step + 1
+        # The first reading may arrive only after Chexsa opens the requested app.
+        if observation is not None and len(history) == 1 and history[0]["tool"] in ("open_app", "use_open_app"):
+            named_steps = _named_steps(request, observation)
+            if named_steps:
+                original_window = observation["window_id"]
+
         view = _window_view(observation, previous, request, search)
         if offer_files:
             action = get_desktop_action(request, view, history, recent_files=remembered)
@@ -1012,7 +1018,9 @@ def _run_desktop_request(request, state):
         local_proof = None
         # Read-only steps preserve the selected window and its requested goal.
         if observation is not None and all(
-            step["tool"] in ("observe", "find_controls", "inspect_control") for step in history
+            entry["tool"] in ("observe", "find_controls", "inspect_control")
+            or (index == 0 and entry["tool"] in ("open_app", "use_open_app"))
+            for index, entry in enumerate(history)
         ):
             local_proof = _local_completion(request, observation, name, arguments)
 
