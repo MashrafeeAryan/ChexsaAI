@@ -1206,8 +1206,33 @@ def test_replacement_requires_one_unique_app_key_and_a_fresh_target():
         assert agent._replacement_field(fresh, check, {}) is None
 
 
+def test_recovery_only_sends_one_field_and_its_literal_value():
+    """A retry should not expose old values, unrelated controls, or file and keyboard tools."""
+    before = {"elements": '[1] Edit "Name"\n[2] Edit "Region"'}
+    step = agent._named_steps('Fill "Name" with "Private" and "Region" with "Oslo"', before)[1]
+    reading = {"title": "Form", "elements": '[1] Edit "Private"\n[3] ComboBox "Area"\n[4] Button "Submit"'}
+    replacement = ("Area", ((3,), "ComboBox"), step[1][2], "Oslo")
+    client = Mock()
+    create = client.chat.completions.create
+    with patch.dict(os.environ, {"LLM_MODEL": "fake"}), patch.object(agent, "_client", client):
+        create.return_value = _response("type_text", {"node_id": [3], "text": "Oslo"})
+        assert agent._ask_about_edit(reading, step, replacement, 1)["tool"] == "type_text"
+        sent = create.call_args.kwargs
+        assert {tool["function"]["name"] for tool in sent["tools"]} == {"type_text", "reply"}
+        payload = json.loads(sent["messages"][-1]["content"])
+        assert payload["verified_fields"] == 1
+        assert payload["request"] == 'Set "Region" to "Oslo"'
+        assert payload["window"]["elements"] == '[3] ComboBox "Area"'
+        assert "Private" not in str(sent) and "Submit" not in str(sent)
+        for tool, arguments in (("press_key", {"keys": ["ENTER"]}), ("type_text", {"node_id": [1], "text": "Oslo"})):
+            create.return_value = _response(tool, arguments)
+            with unittest.TestCase().assertRaises(RuntimeError):
+                agent._ask_about_edit(reading, step, replacement, 1)
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_recovery_only_sends_one_field_and_its_literal_value,
         test_replacement_requires_one_unique_app_key_and_a_fresh_target,
         test_named_form_starts_when_the_first_window_opens,
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
