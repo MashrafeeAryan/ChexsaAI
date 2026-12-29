@@ -876,6 +876,14 @@ def _verify_local_completion(before, after, name, checks):
     return _completion_message(checks)
 
 
+def _check_form_progress(reading, window_id, completed):
+    """Do not continue if a redraw undid any earlier result or changed the window."""
+    if reading["window_id"] != window_id:
+        raise RuntimeError("The form window changed. No further input was sent.")
+    for tool, check in completed:
+        _verify_local_completion(reading, reading, tool, [check])
+
+
 def _completion_message(checks):
     """Report the verified control names without repeating field values."""
     labels = ", ".join(json.dumps(label, ensure_ascii=False) for label, _, _, _ in checks)
@@ -1316,8 +1324,7 @@ def _run_desktop_request(request, state):
         if named_steps and finished_steps == len(named_steps) and not pending_fields:
             check_cancelled(state)
             after = _observe(state)
-            for tool, check in named_steps:
-                _verify_local_completion(observation, after, tool, [check])
+            _check_form_progress(after, original_window, named_steps)
             check_cancelled(state)
             record_outcome("verified")
             return _completion_message([check for _, check in named_steps])

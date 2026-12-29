@@ -1230,8 +1230,31 @@ def test_recovery_only_sends_one_field_and_its_literal_value():
                 agent._ask_about_edit(reading, step, replacement, 1)
 
 
+def test_redrawn_form_rechecks_text_and_state_without_writing():
+    """A visible old field may still have lost its value when Windows updated the form."""
+    form = {"window_id": (42,), "elements": '[1] Edit "Name"\n[2] CheckBox "Alerts"'}
+    steps = agent._named_steps('Set "Name" to "Ada" and then check "Alerts"', form)
+    with (
+        patch.object(agent, "read_text", return_value="Ada") as read,
+        patch.object(agent, "read_control_state", return_value=True) as flag,
+        patch.object(agent, "type_text") as write,
+    ):
+        agent._check_form_progress(form, (42,), steps)
+        flag.return_value = False
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "state did not match"):
+            agent._check_form_progress(form, (42,), steps)
+        read.return_value = "Cleared"
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "changed after typing"):
+            agent._check_form_progress(form, (42,), steps)
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "window changed"):
+            agent._check_form_progress(form, (43,), steps)
+        assert read.call_count == 3
+        write.assert_not_called()
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_redrawn_form_rechecks_text_and_state_without_writing,
         test_recovery_only_sends_one_field_and_its_literal_value,
         test_replacement_requires_one_unique_app_key_and_a_fresh_target,
         test_named_form_starts_when_the_first_window_opens,
