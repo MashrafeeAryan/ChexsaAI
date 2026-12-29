@@ -219,6 +219,32 @@ def read_window(window):
     return observation
 
 
+def form_field_keys(observation):
+    """Map live text fields to unique app labels such as the automation ID 'address.city'.
+
+    A key helps compare two readings. Only the current runtime ID can receive input.
+    """
+    if observation.get("unavailable_controls"):
+        return {}
+
+    keys = {}
+    try:
+        for node, control in observation.get("controls", {}).items():
+            info = control.element_info
+            if info.control_type not in ("Edit", "Document", "ComboBox"):
+                continue
+            key = info.automation_id
+            if not isinstance(key, str) or not key.strip():
+                continue
+            _get_control(observation, node, require_enabled=False)
+            keys[node] = key
+    except (AttributeError, COMError, OSError, RuntimeError):
+        return {}  # Missing evidence can never authorize a replacement.
+
+    counts = Counter(keys.values())
+    return {node: key for node, key in keys.items() if counts[key] == 1}
+
+
 def _get_control(observation, node_id, *, require_enabled=True):
     """Find the exact control from the latest reading and check it is still usable."""
 

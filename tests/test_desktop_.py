@@ -509,8 +509,29 @@ def test_named_read_defers_for_popups_and_window_changes():
             assert desktop_.read_named_results(before, targets) is None
 
 
+def test_form_keys_require_unique_live_windows_fields():
+    """A repeated ID, stale reading, or incomplete window cannot identify a new field."""
+    reading, field = _reading()
+    field.element_info.automation_id = "contact.city"
+    assert desktop_.form_field_keys(reading) == {(42, 1): "contact.city"}
+    other = Mock()
+    other.element_info = SimpleNamespace(
+        runtime_id=(42, 2), control_type="ComboBox", name="Region", automation_id="contact.city",
+    )
+    other.top_level_parent.return_value = reading["window"]
+    reading["window"].descendants.return_value = [field, other]
+    fresh = desktop_.read_window(reading["window"])
+    assert desktop_.form_field_keys(reading) == {}
+    assert desktop_.form_field_keys(fresh) == {}
+    other.element_info.automation_id = " "
+    assert desktop_.form_field_keys(fresh) == {(42, 1): "contact.city"}
+    fresh["unavailable_controls"] = 1
+    assert desktop_.form_field_keys(fresh) == {}
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_form_keys_require_unique_live_windows_fields,
         test_document_app_must_match_the_requested_name,
         test_document_launch_waits_for_a_matching_window_and_honors_stop,
         test_verified_document_open_checks_file_and_passes_separate_windows_arguments,
