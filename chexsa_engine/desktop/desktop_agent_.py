@@ -1022,11 +1022,16 @@ def _run_desktop_request(request, state):
                 raise RuntimeError("The form window changed. No further input was sent.")
             if _matches_step(named_steps[finished_steps], observation, name, arguments):
                 finished_steps += 1
-            elif finished_steps:
-                # A new field with the same label must never inherit a pending write.
-                raise RuntimeError("The next action no longer matches the named form. Stopped before more input.")
+            elif name == "type_fields" and not finished_steps and local_proof:
+                # A group can replace individual steps only for the original targets.
+                planned = {check[1] for _, check in named_steps}
+                if {check[1] for check in local_proof} != planned:
+                    raise RuntimeError("The named form changed. No input was sent.")
+                named_steps = []
+            elif finished_steps or name in _LOCAL_STATE_ACTIONS or name in ("type_text", "type_fields"):
+                raise RuntimeError("The action does not match the named form. Stopped before sending input.")
             else:
-                named_steps = []  # The first choice may be a single group instead.
+                named_steps = []  # Other plans use the regular loop.
 
         group_reading = None
         # STEP 4: Run the chosen tool in the matching branch below.

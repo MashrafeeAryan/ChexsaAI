@@ -1111,6 +1111,65 @@ def test_named_sequence_blocks_replacement_and_premature_success():
             assert tools["get_desktop_action"].call_count == len(actions)
 
 
+def test_wrong_first_write_stops_before_any_form_input():
+    """A wrong first choice cannot turn off the checks for the rest of the form."""
+    form = {"window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"\n[3] Edit "Notes"'}
+    request = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+    for target, value in ((3, "Ada"), (1, "Oslo")):
+        with ExitStack() as stack:
+            tools = _tools(stack)
+            tools["_observe"].return_value = form
+            tools["get_desktop_action"].return_value = {
+                "tool": "type_text", "arguments": {"node_id": [target], "text": value},
+            }
+            with unittest.TestCase().assertRaisesRegex(RuntimeError, "named form"):
+                agent.run_desktop_agent(request, {"window": object()})
+            tools["type_text"].assert_not_called()
+            tools["get_desktop_action"].assert_called_once()
+
+
+def test_first_group_must_match_the_original_named_controls():
+    """A grouped edit must cover the requested fields, even after a refresh."""
+    form = {"window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"\n[3] Edit "Notes"'}
+    request = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+    replaced = dict(form, elements=form["elements"].replace("[2]", "[4]"))
+
+    for reading, target in ((form, 3), (replaced, 4)):
+        fields = [{"node_id": [1], "text": "Ada"}, {"node_id": [target], "text": "Oslo"}]
+        with ExitStack() as stack:
+            tools = _tools(stack)
+            group = stack.enter_context(patch.object(agent, "_type_field_group"))
+            tools["_observe"].side_effect = [form, reading]
+            tools["get_desktop_action"].side_effect = [
+                {"tool": "observe", "arguments": {}},
+                {"tool": "type_fields", "arguments": {"fields": fields}},
+            ]
+            with unittest.TestCase().assertRaisesRegex(RuntimeError, "named form"):
+                agent.run_desktop_agent(request, {"window": object()})
+            group.assert_not_called()
+
+
+def test_correct_first_group_can_still_finish_locally():
+    """A valid group can fill City before Name when both values are checked together."""
+    form = {"window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"'}
+    fields = [{"node_id": [2], "text": "Oslo"}, {"node_id": [1], "text": "Ada"}]
+    request = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+
+    with ExitStack() as stack:
+        tools = _tools(stack)
+        group = stack.enter_context(patch.object(agent, "_type_field_group", return_value=(fields, form)))
+        tools["_observe"].return_value = form
+        tools["get_desktop_action"].return_value = {"tool": "type_fields", "arguments": {"fields": fields}}
+        tools["read_text"].side_effect = ["Ada", "Oslo"]
+        state = {"window": object()}
+
+        assert agent.run_desktop_agent(request, state) == 'Updated and verified "Name", "City".'
+        assert state["last_metrics"]["outcome"] == "verified"
+        tools["get_desktop_action"].assert_called_once()
+        group.assert_called_once()
+        assert tools["read_text"].call_count == 2
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
@@ -1120,6 +1179,9 @@ def load_tests(loader, tests, pattern):
         test_writing_rules_follow_the_current_window,
         test_split_field_writes_finish_only_after_both_values_match,
         test_named_text_and_checkbox_share_the_final_check,
+        test_correct_first_group_can_still_finish_locally,
+        test_first_group_must_match_the_original_named_controls,
+        test_wrong_first_write_stops_before_any_form_input,
         test_named_sequence_blocks_replacement_and_premature_success,
         test_named_group_skips_only_the_last_full_read,
         test_exact_text_uses_short_read_or_falls_back_without_replaying_input,
