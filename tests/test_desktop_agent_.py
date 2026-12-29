@@ -1185,8 +1185,30 @@ def test_named_form_starts_when_the_first_window_opens():
         tools["type_text"].assert_not_called()
 
 
+def test_replacement_requires_one_unique_app_key_and_a_fresh_target():
+    """A new ID and label are allowed only when Windows links them to one original field."""
+    initial = {"elements": '[1] Edit "Country"\n[2] Edit "Region"'}
+    goal = 'Fill "Country" with "Canada" and "Region" with "Ontario"'
+    _, check = agent._named_steps(goal, initial)[1]
+    keys = {(1,): "country", (2,): "address.region"}
+    fresh = {"elements": '[1] Edit "Country"\n[3] ComboBox "Province"', "controls": {(1,): 1, (3,): 3}}
+
+    with patch.object(agent, "form_field_keys", return_value={(3,): "address.region"}) as read_keys:
+        result = agent._replacement_field(fresh, check, keys)
+        assert result[:2] == ("Province", ((3,), "ComboBox"))
+        assert result[-1] == "Ontario"
+        for extra in ('\n[4] Edit "Province"', '\n[4] Edit "Region"', ' | disabled'):
+            assert agent._replacement_field(dict(fresh, elements=fresh["elements"] + extra), check, keys) is None
+        assert agent._replacement_field(dict(fresh, unavailable_controls=1), check, keys) is None
+        assert agent._replacement_field(dict(fresh, controls={(2,): 2}), check, keys) is None
+        read_keys.return_value = {(3,): "different"}
+        assert agent._replacement_field(fresh, check, keys) is None
+        assert agent._replacement_field(fresh, check, {}) is None
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_replacement_requires_one_unique_app_key_and_a_fresh_target,
         test_named_form_starts_when_the_first_window_opens,
         test_prompt_keeps_exact_ids_and_spaces_inside_names,
         test_control_names_cannot_offer_extra_tools,

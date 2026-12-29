@@ -40,6 +40,7 @@ from chexsa_engine.desktop.desktop_ import (
     inspect_control,
     expand_control,
     focus_control,
+    form_field_keys,
     open_app,
     press_key,
     read_control_state,
@@ -787,6 +788,35 @@ def _named_steps(request, window):
     # A repeated field could ask for two different final values.
     targets = {check[1][0] for _, check in steps}
     return steps if len(targets) == len(steps) else []
+
+
+def _replacement_field(reading, check, original_keys):
+    """Find one live replacement. A similar name or the same position is not enough."""
+    label, (old_id, old_role), roles, value = check
+    key = original_keys.get(old_id)
+    if not key or old_id in reading["controls"] or old_role == "Document":
+        return None
+
+    current = form_field_keys(reading)
+    candidate = next((node for node, field_key in current.items() if field_key == key), None)
+    if not candidate or candidate in original_keys:
+        return None
+
+    # A dropdown may replace an edit box. Never switch to a document or a button.
+    prefix = json.dumps(candidate) + " "
+    for line in reading["elements"].split("\n"):
+        if not line.startswith(prefix):
+            continue
+        role, _, detail = line[len(prefix):].partition(" ")
+        if role not in ("Edit", "ComboBox"):
+            return None
+        new_label, _ = json.JSONDecoder().raw_decode(detail)
+        if not new_label.strip() or _named_control(reading, new_label, roles) != (candidate, role):
+            return None
+        if new_label != label and _named_control(reading, label, roles):
+            return None
+        return new_label, (candidate, role), roles, value
+    return None
 
 
 def _matches_step(step, current, name, arguments):
