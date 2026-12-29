@@ -1280,8 +1280,34 @@ def test_redrawn_field_gets_one_focused_decision_and_fresh_verification():
         assert retry[0] == 'Set "City" to "Oslo"' and "Ada" not in str(retry)
 
 
+def test_group_resumes_only_the_unfinished_field_in_actual_write_order():
+    """The group filled City first. A new Name field must not cause another City write."""
+    first = {"title": "Form", "window_id": (42,), "elements": '[1] Edit "Name"\n[2] Edit "City"'}
+    changed = dict(first, controls={(2,): 2, (3,): 3}, elements='[3] Edit "Full name"\n[2] Edit "City"')
+    fields = [{"node_id": [2], "text": "Oslo"}, {"node_id": [1], "text": "Ada"}]
+    with ExitStack() as stack:
+        tools = _tools(stack)
+        keys = stack.enter_context(patch.object(agent, "form_field_keys"))
+        keys.side_effect = [{(1,): "name"}, {(3,): "name"}, {(3,): "name"}]
+        group = stack.enter_context(patch.object(agent, "_type_field_group", return_value=(fields[:1], changed)))
+        tools["_observe"].side_effect = [first, changed, dict(changed)]
+        tools["read_text"].side_effect = ["Oslo", "Oslo", "Oslo", "Ada"]
+        tools["get_desktop_action"].side_effect = [
+            {"tool": "type_fields", "arguments": {"fields": fields}},
+            {"tool": "type_text", "arguments": {"node_id": [3], "text": "Ada"}},
+        ]
+        goal = 'Fill "Name" with "Ada" and "City" with "Oslo"'
+        result = agent.run_desktop_agent(goal, {"window": object()})
+        assert result == 'Updated and verified "City", "Full name".'
+        group.assert_called_once()
+        tools["type_text"].assert_called_once_with(changed, [3], "Ada")
+        assert tools["get_desktop_action"].call_args.args[0] == 'Set "Name" to "Ada"'
+        assert tools["get_desktop_action"].call_count == 2
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite(unittest.FunctionTestCase(test) for test in (
+        test_group_resumes_only_the_unfinished_field_in_actual_write_order,
         test_redrawn_field_gets_one_focused_decision_and_fresh_verification,
         test_redrawn_form_rechecks_text_and_state_without_writing,
         test_recovery_only_sends_one_field_and_its_literal_value,

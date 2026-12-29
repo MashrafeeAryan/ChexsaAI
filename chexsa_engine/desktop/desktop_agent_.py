@@ -1128,6 +1128,7 @@ def _run_desktop_request(request, state):
         ):
             local_proof = _local_completion(request, observation, name, arguments)
 
+        group_plan = []
         # A separate write needs a fresh form before the next decision.
         if named_steps and name not in ("observe", "find_controls", "inspect_control"):
             if observation["window_id"] != original_window:
@@ -1139,6 +1140,11 @@ def _run_desktop_request(request, state):
                 planned = {check[1] for _, check in named_steps}
                 if {check[1] for check in local_proof} != planned:
                     raise RuntimeError("The named form changed. No input was sent.")
+                # Independent fields may have been grouped in a different order.
+                checks = {check[1][0]: check for check in local_proof}
+                group_plan = [
+                    ("type_text", checks[tuple(field["node_id"])]) for field in arguments["fields"]
+                ]
                 named_steps = []
             elif finished_steps or name in _LOCAL_STATE_ACTIONS or name in ("type_text", "type_fields"):
                 raise RuntimeError("The action does not match the named form. Stopped before sending input.")
@@ -1314,8 +1320,14 @@ def _run_desktop_request(request, state):
             completed, group_reading = _type_field_group(
                 fields, observation, state, defer_final_read=bool(local_proof),
             )
-            for field in fields[len(completed):]:
-                pending_fields[tuple(field["node_id"])] = field["text"]
+            if group_plan and 0 < len(completed) < len(fields):
+                # Resume the unstarted part only. Earlier values are checked again at the end.
+                named_steps = group_plan
+                finished_steps = len(completed)
+                local_proof = None
+            else:
+                for field in fields[len(completed):]:
+                    pending_fields[tuple(field["node_id"])] = field["text"]
             for field in completed:
                 target = tuple(field["node_id"])
                 if pending_fields.get(target) == field["text"]:
