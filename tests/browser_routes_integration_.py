@@ -191,6 +191,16 @@ def check_link_search(state, pages, requests):
         url, question = routes_.locate_page(state, "Find a bill", lambda url: False)
         assert not url and question
 
+    # A saved site name is enough to start on the right dashboard from another tab.
+    steps = iter(["Projects", "Roadmap", None])
+    with (
+        patch.dict("os.environ", {"CHEXSA_SITES": '{"Office":"https://map.test/"}'}),
+        patch.object(llm_, "model_client", return_value=(client, "script")),
+    ):
+        answer = agent_.run_agent("Open Office and find the roadmap deadline", state)
+        assert answer == "Due Friday"
+        assert page.url.endswith("/roadmap")
+
     # Run the same browser search for a tool that needs one exact page.
     pages["/"] = '<h1>Home</h1><a href="/biology">Biology</a>'
     pages["/biology"] = '<h1>Biology</h1><a href="/courses/2/assignments/4">Cells</a>'
@@ -210,6 +220,21 @@ def check_link_search(state, pages, requests):
         assert page.url.endswith("/assignments/5")
         assert state["page"].url.endswith("/assignments/4")
         assert "_canvas_review" not in state
+
+    # A deadline question can be answered from a list without an assignment API token.
+    pages["/"] = '<h1>Dashboard</h1><a href="/classes">Classes</a>'
+    pages["/classes"] = '<h1>Classes</h1><a href="/science">Biology</a>'
+    pages["/science"] = '<h1>Biology</h1><p>Cells lab: Due Friday</p>'
+    requests.clear()
+    steps = iter(["Classes", "Biology", None])
+    with (
+        patch.dict("os.environ", {"CANVAS_URL": "https://map.test", "CANVAS_TOKEN": ""}),
+        patch.object(llm_, "model_client", return_value=(client, "script")),
+        patch.object(agent_, "canvas_command", side_effect=AssertionError("No assignment tool needed")),
+    ):
+        answer = agent_.run_agent("Open Canvas and see what Biology homework is due", state)
+        assert answer == "Due Friday"
+        assert requests == ["/", "/classes", "/science"], requests
 
     # Replacing a link with a look-alike must not retarget a decision.
     page.goto("https://map.test/")

@@ -542,6 +542,21 @@ class AgentLoopTests(unittest.TestCase):
         ]
         assert targets[2][0] is other
 
+    def test_site_names_use_only_the_requested_home(self):
+        """A private portal may have a different address for each user."""
+        sites = {"Work Portal": "https://office.test/home", "Bills": "https://shop.test/"}
+        with patch.dict(os.environ, {"CHEXSA_SITES": json.dumps(sites), "CANVAS_URL": ""}):
+            assert agent_._requested_home("Find invoices on Bills") == "https://shop.test/"
+            assert agent_._requested_home("Open my work portal and check deadlines") == sites["Work Portal"]
+            assert not agent_._requested_home("Open https://other.test/work")
+            assert not agent_._requested_home("Look at my work portals")
+            with self.assertRaisesRegex(ValueError, "Which site"):
+                agent_._requested_home("Open Work Portal and look on Bills")
+
+        with patch.dict(os.environ, {"CHEXSA_SITES": '{"Work":"https://name:secret@office.test/"}'}):
+            with self.assertRaisesRegex(ValueError, "HTTPS"):
+                agent_._requested_home("Open Work")
+
     def test_find_an_open_site_before_reading_a_page(self):
         """Look for the right site without reading an unrelated tab."""
         other = Mock(url="https://work.test/dashboard")

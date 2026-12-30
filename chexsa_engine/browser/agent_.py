@@ -1,5 +1,6 @@
 """Keep asking what to do next until the request ends or the agent must stop."""
 
+import json
 import os
 from pathlib import Path
 from hashlib import sha256
@@ -365,8 +366,14 @@ def _run_request(message, browser, *, export=None):
             lambda url: _open_assignment(browser, url),
         )
     route = None if remember or export is not None else _canvas_route(message, browser)
-    if route is not None:
+    if route is not None and route[0] != "browse":
         return _run_canvas_request(route, browser, message)
+
+    # A saved site is just a starting page. The normal browser chooses every next step.
+    home = route[1] if route else _requested_home(message)
+    if home:
+        _start_site(browser, home)
+
     command = message.strip().casefold()
     saved = browser.get("_browser_task")
     resuming = not remember and (
@@ -459,6 +466,12 @@ def _canvas_route(message, browser):
         except ValueError:
             pass
     route = canvas_intent(message, known_assignment, bool(browser.get("_canvas_review")))
+    if school and re.search(r"\bcanvas\b", message, re.I) and not (route and route[1]):
+        # A list or deadline question needs the dashboard, not a single file.
+        overview = re.search(r"\b(?:due|upcoming|deadlines?|assignments|courses|classes|todo)\b", message, re.I)
+        if overview and (route is None or route[0] in ("view", "status", "open")):
+            return "browse", canvas_origin(school) + "/"
+
     if route is None and school and "this assignment" in message.casefold():
         candidate = canvas_intent(message, has_assignment=True)
         if candidate and candidate[0] in ("outline", "open_outline"):
@@ -497,6 +510,42 @@ def _canvas_tab(browser, school):
     if len(focused) == 1:
         return focused[0].url
     return ""
+
+
+def _requested_home(message):
+    """Find the user's own site address. Example: "Open Work" -> "https://work.test/"."""
+    words = message.strip().casefold()
+    saved = os.getenv("CHEXSA_SITES", "").strip()
+    school = os.getenv("CANVAS_URL", "").strip()
+    if not saved and not school:
+        return ""
+
+    # Only use names the user actually mentioned. Keep the rest of the address book local.
+    try:
+        sites = json.loads(saved) if saved else {}
+    except json.JSONDecodeError:
+        raise ValueError("Check your site names and addresses in CHEXSA_SITES.") from None
+    if not isinstance(sites, dict):
+        raise ValueError('Use a JSON object for CHEXSA_SITES, e.g. {"Work":"https://work.test/"}.')
+
+    if school and re.search(r"\bcanvas\b", words):
+        sites["Canvas"] = canvas_origin(school) + "/"
+
+    homes = set()
+    for name, address in sites.items():
+        if not name.strip():
+            continue
+        alias = re.escape(name.strip().casefold())
+        if not re.search(rf"\b(?:open|visit|go to|on|in|from|at) (?:my )?{alias}(?![\w./-])", words):
+            continue
+        home = routes_.page_key(address)
+        if not home or not home.startswith("https://"):
+            raise ValueError("Give this site a plain HTTPS home address without login details.")
+        homes.add(home)
+
+    if len(homes) > 1:
+        raise ValueError("Which site should I start with?")
+    return next(iter(homes), "")
 
 
 def _start_site(browser, home):
