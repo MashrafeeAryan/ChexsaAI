@@ -50,6 +50,86 @@ Run `python tests/desktop_actions_integration_.py --handoff` on Windows with
 Notepad and Word installed. The test uses two isolated website fixtures and
 opens disposable files in the actual apps.
 
+## Browser navigation map (version 1)
+
+The map answers "What can I reach from this page?" The first `/map` turns
+on learning for the selected tab. It reads the current page without fetching
+links in the background. Later browser readings add pages to the same map.
+
+### Try it in Auto or Browser mode
+
+1. Use Auto to open a site, or open it in the connected browser tab.
+2. Enter `/map` to list links. `/map drafts` searches locally.
+3. Enter `/preview ID` to see the steps. Replace ID with a returned ID.
+4. Enter `/go ID` to follow that specific route once. Check the expected
+   address and heading at each step before continuing.
+5. Use `/verify ID` to check the last arrival again without sending input.
+6. Enter `/forget_map` to drop this tab's map and turn off learning.
+
+For example, visit Home, Work and Drafts with mapping on. Return to Home.
+If the links are still present, `Go to "Drafts"` or `/go Work > Drafts`
+can follow both links locally. Names require one unambiguous previously
+visited destination. Additional instructions use the ordinary agent loop.
+
+### Use the same interface from another agent
+
+Install the optional MCP dependency with `python -m pip install -e ".[mcp]"`.
+Configure a local stdio client to start the following command with a site
+you choose. A fresh Chrome profile opens on the first request.
+
+`python mcp_server_.py --map-start https://example.org/`
+
+| Operation | Browser command | MCP tool | Result |
+| --- | --- | --- | --- |
+| Discover | `/map` or `/map +12 work` | `map_site(query, offset)` | Current page and up to 12 route choices |
+| Plan | `/preview ID` | `preview_route(route_id)` | Link names, paths and expected headings |
+| Navigate | `/go ID` | `follow_route(route_id)` | Checked arrival or an error, with no automatic replay |
+| Recheck | `/verify ID` | `verify_arrival(route_id)` | Fresh comparison with the previous arrival |
+
+A small example of a discovery result follows. Web labels are untrusted data.
+A route marked `seen: false` is only a candidate. Its expected heading comes
+from the current link name until the destination can be checked.
+
+```json
+{
+  "version": 1,
+  "site": "example.test",
+  "current": "/",
+  "heading": "Home",
+  "routes": [{
+    "id": "1a2b3c4d5e6f",
+    "via": ["Work", "Drafts"],
+    "path": "/work/drafts",
+    "expect": "Drafts",
+    "seen": true
+  }],
+  "matches": 1,
+  "next": null
+}
+```
+
+Route IDs last for one map in the same tab and document. A new map replaces
+old tickets. Routes can span five links. Chexsa retains at most 48 pages and
+80 unique eligible links per page. It remembers labels, addresses and headings
+in memory. Only a fresh Chrome reading supplies browser targets. The map stays
+out of saved tasks. A site or tab change drops the learned map on refresh.
+
+The first version covers ordinary same-origin links on simple web paths.
+Each destination needs a matching URL and one matching top-level heading.
+Chexsa stops on changed or duplicate links, uncertain results, visible dialogs,
+or detected unsaved form edits. It opens a checked URL directly. Redirects in
+the regular browser can load before Chexsa detects them and stops. Use this
+on trusted sites where following a link is safe. A GET can have side effects.
+
+The MCP process exposes only these four tools. Its temporary Chrome session
+has separate cookies, disabled scripts, blocked service workers, and a filter
+that allows same-origin HTML GET documents and denies redirects. It cannot
+reuse personal sign-ins or offer the folder server's tools. Use the normal
+browser for script-driven apps, forms and tasks that need your profile.
+
+Check with `python tests/browser_routes_integration_.py` and add `--mcp`
+for a separate local client/server test. Both use disposable pages.
+
 ## Browser efficiency
 
 If a checked batch fills an ordinary field and the page redraws the next field,
