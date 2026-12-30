@@ -344,7 +344,14 @@ def request_map(state, command, argument=""):
         state.pop("_site_map", None)
         return {"forgotten": True}
     if command == "/map":
-        return browser_map(state, argument)
+        # Example: /map +12 projects shows the second page of project matches.
+        offset = 0
+        if argument.startswith("+"):
+            skip, _, argument = argument.partition(" ")
+            if not re.fullmatch(r"\+[0-9]{1,4}", skip):
+                raise ValueError("Use /map +12 followed by an optional search.")
+            offset = int(skip)
+        return browser_map(state, argument, offset)
     if command == "/go" and not re.fullmatch(r"[a-f0-9]{12}", argument):
         current = refresh(state)
         ticket = named_route(state, argument, current=current)

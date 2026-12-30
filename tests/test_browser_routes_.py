@@ -416,6 +416,17 @@ def test_known_route_reuses_only_this_requests_first_reading():
         visit.assert_called_once()
 
 
+def test_cli_can_reach_later_matches_without_exposing_hidden_targets():
+    """A terminal user should be able to follow the same next offset as an MCP client."""
+    state = {}
+    with patch.object(routes, "browser_map", return_value={"routes": []}) as show:
+        routes.request_map(state, "/map", "+12 invoice history")
+        show.assert_called_once_with(state, "invoice history", 12)
+        for term in ("+abc", "+9.8", "+99999999999"):
+            with unittest.TestCase().assertRaises(ValueError):
+                routes.request_map(state, "/map", term)
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(
