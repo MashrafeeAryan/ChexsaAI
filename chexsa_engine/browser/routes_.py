@@ -265,3 +265,19 @@ def navigate(state, ticket):
     book["receipt"] = (ticket, target, heading or label)
     record_outcome("verified")
     return {"id": ticket, "verified": True, "steps": completed, "page": urlsplit(target).path, "heading": heading or label}
+
+
+def verify(state, ticket):
+    """Check the latest successful arrival again. This cannot trigger another visit."""
+    book = state.get("_site_map")
+    receipt = book.get("receipt") if book else None
+    if not receipt or receipt[0] != ticket or book["tab"] is not state.get("page"):
+        raise RuntimeError("No verified arrival for this route in the selected tab.")
+    _, url, heading = receipt
+    current, _ = refresh(state)
+    matches = arrived(current, url, heading)
+    if matches:
+        record_outcome("verified")
+    else:
+        book.pop("receipt", None)
+    return {"id": ticket, "verified": matches, "expected": heading, "current": landmark(current)}

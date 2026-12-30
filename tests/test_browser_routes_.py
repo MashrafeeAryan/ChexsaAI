@@ -235,6 +235,21 @@ def test_pending_input_and_midroute_changes_prevent_more_navigation():
         visit.assert_called_once()
 
 
+def test_verify_rechecks_the_live_result_without_another_visit():
+    """A previous receipt cannot prove the user is still seeing the destination."""
+    state, book = example_map()
+    book["receipt"] = ("abc", HOME + "mail", "Mail")
+    with (
+        patch.object(routes, "refresh", side_effect=[(reading("mail", "Mail"), []), (reading("mail", "Denied"), [])]),
+        patch.object(routes, "_visit") as visit,
+    ):
+        assert routes.verify(state, "abc")["verified"]
+        assert not routes.verify(state, "abc")["verified"]
+        with unittest.TestCase().assertRaises(RuntimeError):
+            routes.verify(state, "abc")
+        visit.assert_not_called()
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(
