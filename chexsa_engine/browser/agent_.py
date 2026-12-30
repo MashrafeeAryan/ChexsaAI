@@ -655,6 +655,7 @@ def _open_url_locally(request, url, browser):
     _navigate(page, {"action": "navigate", "url": url})
     check_cancelled(browser)
     reading = read_page(page)
+    routes_.learn_if_enabled(browser, reading)
     browser["_browser_task"] = {
         "request": request, "history": [], "status": "finished",
         "in_flight": None, "_observation": reading,
@@ -678,6 +679,7 @@ def _run_browser_task(task, browser, resuming=False):
         if observation
         else None
     )
+    routes_.learn_if_enabled(browser, observation)
     same_document = task.get("scope") == scope
     if resuming and not same_document:
         task["review_only"] = True
@@ -885,6 +887,7 @@ def _run_browser_task(task, browser, resuming=False):
         observation = (
             next_observation if next_observation is not None else read_page(page)
         )
+        routes_.learn_if_enabled(browser, observation)
         task["in_flight"] = None
         if action["action"] == "find_text":
             entry["result"] = {

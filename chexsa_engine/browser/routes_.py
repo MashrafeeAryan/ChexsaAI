@@ -314,3 +314,18 @@ def map_command(state, parts):
     except BrowserError:
         raise RuntimeError("Chrome could not confirm the route. Check the tab. No step was retried.") from None
     return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+
+
+def learn_if_enabled(state, reading):
+    """Remember ordinary visits only after a map request. Failures must not interrupt the task."""
+    book = state.get("_site_map")
+    if not book:
+        return
+    page = state.get("page")
+    if not reading or book["tab"] is not page or not same_site(book["root"], reading["url"]):
+        state.pop("_site_map", None)
+        return
+    try:
+        remember_page(state, reading, page_links(page, reading))
+    except (BrowserError, RuntimeError):
+        state.pop("_site_map", None)

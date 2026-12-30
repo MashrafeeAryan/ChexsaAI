@@ -284,6 +284,27 @@ def test_map_commands_bypass_models_and_keep_paused_tasks_intact():
         assert "forgotten" in agent_.run_agent("/forget_map", state)
 
 
+def test_the_map_learns_only_after_opt_in_and_clears_on_site_change():
+    """Visiting a second page can teach a route without putting links in task history."""
+    from unittest.mock import Mock
+
+    state = {"page": Mock(), "playwright": object()}
+    state["page"].is_closed.return_value = False
+    with (
+        patch.object(agent_, "_navigate"),
+        patch.object(agent_, "read_page", return_value=reading("mail", "Mail")),
+        patch.object(routes, "page_links", return_value=[(11, "Inbox", HOME + "inbox")]) as links,
+    ):
+        agent_._open_url_locally("Open", HOME + "mail", state)
+        links.assert_not_called()
+        book = routes.remember_page(state, reading("", "Home"), [(8, "Mail", HOME + "mail")])
+        agent_._open_url_locally("Open", HOME + "mail", state)
+        assert routes.list_routes(book, HOME, "Inbox")["routes"][0]["via"] == ["Mail", "Inbox"]
+        assert "_site_map" not in str(state["_browser_task"])
+        routes.learn_if_enabled(state, {"url": "https://different.test/"})
+        assert "_site_map" not in state
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(
