@@ -20,6 +20,18 @@ def test_route_keys_keep_origin_boundaries():
         assert not routes.same_site(home, url), url
 
 
+def test_map_skips_risky_paths_and_misleading_labels():
+    """An ordinary label cannot hide a logout, download or another site."""
+    start = "https://example.test/"
+    assert routes.eligible_link(start, start + "library", "Library")
+    for path, name in (
+        ("logout", "Next"), ("checkout/pay", "Home"), ("settings", "Delete account"),
+        ("access/1234567890", "Private"), ("me", "test@example.com"), ("files", "Open\nSubmit"),
+        ("", "Home"), ("docs", ""), ("new", "Sign out"), ("file.pdf", "File"),
+    ):
+        assert not routes.eligible_link(start, start + path, name)
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

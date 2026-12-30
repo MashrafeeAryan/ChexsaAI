@@ -14,6 +14,8 @@ def page_key(url):
         address = urlsplit(url)
         if address.scheme not in ("https", "http") or not address.hostname or address.port == 0:
             return None
+        if not re.fullmatch(r"(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::[0-9]+)?", address.netloc):
+            return None
         if not re.fullmatch(r"/(?:[a-zA-Z0-9_-]{1,48}(?:/[a-zA-Z0-9_-]{1,48}){0,9}/?)?", address.path or "/"):
             return None
         if "//" in address.path:
@@ -29,4 +31,30 @@ def same_site(source, destination):
         page_key(source) and page_key(destination)
         and urlsplit(source).netloc.lower() == urlsplit(destination).netloc.lower()
         and urlsplit(source).scheme == urlsplit(destination).scheme
+    )
+
+
+# Skip routes that look like account operations, downloads or one-time links.
+_RISK = re.compile(
+    r"(?:^|[^a-z])(?:log[-_ ]?(?:in|out)|sign[-_ ]?(?:in|out|up)|auth|oauth|sso|token|reset|"
+    r"password|secret|invite|delete|remove|destroy|unsubscribe|submit|send|pay|purchase|checkout|"
+    r"confirm|revoke|approve|accept|reject|cancel|withdraw|download|export|logout|disconnect)(?:$|[^a-z])",
+    re.I,
+)
+
+
+def eligible_link(source, destination, name):
+    """Only offer short, plain navigation labels on the same site."""
+    if not isinstance(name, str) or not 0 < len(name) <= 80:
+        return False
+    if name != " ".join(name.split()) or not name or "@" in name or "://" in name:
+        return False
+    if not same_site(source, destination) or page_key(source) == page_key(destination):
+        return False
+
+    path = urlsplit(destination).path
+    return not (
+        _RISK.search(path) or _RISK.search(name)
+        or re.search(r"[a-zA-Z0-9_-]{24,}|\d{8,}", path)
+        or any(ord(char) < 32 or 0x202A <= ord(char) <= 0x202E for char in name)
     )
