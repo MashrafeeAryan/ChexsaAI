@@ -61,6 +61,19 @@ def eligible_link(source, destination, name):
     )
 
 
+def landmark(reading):
+    """Use one visible main heading as the evidence for a destination."""
+    names = [" ".join(item["title"].split()) for item in reading.get("headings", []) if item["level"] == 1]
+    if len(names) != 1 or not 0 < len(names[0]) <= 80 or "@" in names[0]:
+        return None
+    return names[0]
+
+
+def arrived(reading, url, expected):
+    """Both the address and the complete heading have to match."""
+    return bool(expected and page_key(reading["url"]) == url and landmark(reading) == expected)
+
+
 def remember_page(state, reading, links):
     """Record what is visible now, dropping old edges when a page is revisited."""
     url = page_key(reading["url"])
@@ -86,6 +99,7 @@ def remember_page(state, reading, links):
 
     pages[url] = {
         "links": [pair for pair, count in exits.items() if count == 1][:80],
+        "heading": landmark(reading),
     }
     book["tickets"].clear()
     return book

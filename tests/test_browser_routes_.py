@@ -73,6 +73,22 @@ def test_map_replaces_outdated_links_and_stays_bounded():
     assert "_site_map" not in state
 
 
+def reading(path, name, doc=1):
+    """Create a fake page with one top-level heading, without connecting to a website."""
+    return {"url": HOME + path, "headings": [{"level": 1, "title": name}], "document_id": doc}
+
+
+def test_destination_needs_one_exact_heading_and_url():
+    """A redirect, partial text or duplicate heading cannot confirm arrival."""
+    page = reading("work", "My  work")
+    assert routes.arrived(page, HOME + "work", "My work")
+    assert not routes.arrived(page, HOME + "other", "My work")
+    assert not routes.arrived(page, HOME + "work", "work")
+    page["headings"].append({"level": 1, "title": "My work"})
+    assert not routes.arrived(page, HOME + "work", "My work")
+    assert not routes.landmark(reading("", "private@example.com"))
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(
