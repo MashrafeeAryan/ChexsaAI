@@ -338,6 +338,28 @@ def read_page(page):
 
 
 @time_step("observation")
+def page_links(page, reading):
+    """Read link URLs only for the optional map. They stay out of the usual model view."""
+    snapshot = _observations.get(page)
+    if not snapshot or snapshot["observation"] is not reading:
+        raise RuntimeError("Read the current tab again before mapping it.")
+
+    links = []
+    for node in snapshot["tree"]:
+        target = node.get("backendDOMNodeId")
+        control = reading["controls"].get(target)
+        if not control or control["role"] != "link" or node.get("ignored"):
+            continue
+        if control["states"].get("disabled"):
+            continue
+        for prop in node.get("properties", []):
+            if prop.get("name") == "url":
+                links.append((target, control["name"], prop.get("value", {}).get("value")))
+                break
+    return links
+
+
+@time_step("observation")
 def selected_page_text(page):
     """Return selected regular page text without reading a field or clipboard."""
     return page.evaluate("""() => {

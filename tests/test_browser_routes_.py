@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from chexsa_engine.browser import routes_ as routes
+from chexsa_engine.browser import browser_, routes_ as routes
 
 
 def test_route_keys_keep_origin_boundaries():
@@ -30,6 +30,27 @@ def test_map_skips_risky_paths_and_misleading_labels():
         ("", "Home"), ("docs", ""), ("new", "Sign out"), ("file.pdf", "File"),
     ):
         assert not routes.eligible_link(start, start + path, name)
+
+
+def test_link_metadata_stays_local_and_requires_the_latest_reading():
+    """A new snapshot invalidates the old link list, including on the same URL."""
+    from unittest.mock import Mock
+
+    tab = Mock()
+    reading = {"controls": {
+        7: {"role": "link", "name": "Docs", "states": {}},
+        8: {"role": "button", "name": "Submit", "states": {}},
+        9: {"role": "link", "name": "Locked", "states": {"disabled": True}},
+    }}
+    tree = [
+        {"backendDOMNodeId": n, "properties": [{"name": "url", "value": {"value": "https://example.test/docs"}}]}
+        for n in (7, 8, 9)
+    ]
+    with patch.object(browser_, "_observations", {tab: {"observation": reading, "tree": tree}}):
+        assert browser_.page_links(tab, reading) == [(7, "Docs", "https://example.test/docs")]
+        assert "https" not in str(reading)
+        with unittest.TestCase().assertRaises(RuntimeError):
+            browser_.page_links(tab, dict(reading))
 
 
 def load_tests(loader, tests, pattern):
