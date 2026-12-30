@@ -140,6 +140,25 @@ def test_map_server_offers_only_the_scoped_browser_protocol():
     assert calls == [("/map", "Drafts", 12), ("/preview", "abc123", 0), ("/go", "abc123", 0), ("/verify", "abc123", 0)]
 
 
+def test_browser_session_requires_a_user_chosen_start_and_route_ids():
+    """A client cannot supply another URL or cause a launch by requesting an unknown ID."""
+    import unittest
+    from mcp_server_ import map_session
+
+    for url in ("file:///local", "https://user:pass@example.test/", "https://example.test/?secret=x", "https://example.test/logout"):
+        with unittest.TestCase().assertRaises(ValueError):
+            map_session(url)
+    dispatch, stop = map_session("https://example.test/")
+    try:
+        for value in ("Inbox", "https://other.test/", "abc123"):
+            with unittest.TestCase().assertRaises(ValueError):
+                asyncio.run(dispatch("/go", value, 0))
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "first"):
+            asyncio.run(dispatch("/preview", "abcdef012345", 0))
+    finally:
+        stop()
+
+
 def load_tests(loader, tests, pattern):
     """Run the fixtures when the optional SDK is installed."""
     needs_sdk = skipUnless(find_spec("mcp"), "Install the MCP extra for these tests.")

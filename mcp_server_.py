@@ -108,20 +108,92 @@ def build_map_server(dispatch):
     return server
 
 
+def map_session(start):
+    """Keep Chrome and all its commands on a single worker, away from the personal profile."""
+    from concurrent.futures import ThreadPoolExecutor
+    import asyncio
+    import re
+    from playwright.sync_api import sync_playwright
+    from chexsa_engine.browser import routes_
+
+    home = routes_.page_key(start)
+    if home != start or not routes_.eligible_link(home.rsplit("/", 1)[0] + "/map-probe", home, "Start"):
+        raise ValueError("Choose a plain starting URL with an explicit path.")
+    state = {}
+    worker = ThreadPoolExecutor(max_workers=1)
+
+    def run(command, value, offset):
+        """Open the user-specified start once. The client can only request current map IDs."""
+        if command != "/map" and not re.fullmatch(r"[0-9a-f]{12}", value):
+            raise ValueError("Supply an ID from map_site.")
+        if "page" not in state:
+            if command != "/map":
+                raise RuntimeError("Call map_site first.")
+            runtime = sync_playwright().start()
+            state["runtime"] = runtime
+            chrome = runtime.chromium.launch(channel="chrome", headless=True)
+            state["chrome"] = chrome
+            context = chrome.new_context(
+                service_workers="block", accept_downloads=False, java_script_enabled=False,
+            )
+            context.route("**/*", lambda route: routes_.serve_document(route, home))
+            state["page"] = context.new_page()
+            routes_._visit(state["page"], home)
+        if not routes_.same_site(home, state["page"].url):
+            raise RuntimeError("The browser left the configured site. Restart the map server.")
+        if command == "/map":
+            return routes_.browser_map(state, value, offset)
+        return routes_.request_map(state, command, value)
+
+    async def dispatch(command, value, offset):
+        """Keep the MCP loop available while Chrome checks the page."""
+        return await asyncio.get_running_loop().run_in_executor(worker, run, command, value, offset)
+
+    def close():
+        """Discard cookies, tab data and the route map on disconnect."""
+        try:
+            if "chrome" in state:
+                state["chrome"].close()
+        finally:
+            if "runtime" in state:
+                state["runtime"].stop()
+            state.clear()
+
+    def stop():
+        """Let the same thread that opened Chrome perform cleanup."""
+        try:
+            worker.submit(close).result()
+        finally:
+            worker.shutdown(wait=True, cancel_futures=True)
+
+    return dispatch, stop
+
+
 def main():
     """Start the server over the local connection opened by the MCP client."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--folder", required=True, help="Existing folder to share with the client.")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--folder", help="Existing folder to share with the client.")
+    mode.add_argument("--map-start", help="Start a private browser map at one exact site, without file tools.")
     args = parser.parse_args()
+    stop = None
     try:
-        server = build_server(args.folder)
+        if args.map_start is not None:
+            dispatch, stop = map_session(args.map_start)
+            server = build_map_server(dispatch)
+        else:
+            server = build_server(args.folder)
     except ModuleNotFoundError as error:
         if error.name != "mcp":
             raise
         parser.exit(1, 'Install MCP support with python -m pip install -e ".[mcp]"\n')
     except (OSError, ValueError):
-        parser.error("Choose an existing folder with --folder.")
-    server.run(transport="stdio")
+        parser.error("Use an existing --folder or a plain --map-start web address.")
+    try:
+        server.run(transport="stdio")
+    finally:
+        if stop:
+            stop()
 
 
 if __name__ == "__main__":
