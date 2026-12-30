@@ -437,6 +437,22 @@ def test_same_document_with_different_heading_cannot_reuse_an_old_ticket():
         visit.assert_not_called()
 
 
+def test_exact_opted_in_goal_skips_both_engine_choice_and_model_planning():
+    """Only one quoted navigation goal can use the map. Extra instructions need planning."""
+    state, _ = example_map()
+    assert routes.named_goal('Go to "Mail"', {}) is None
+    for message in ('Go to "Mail" and send', 'Go to "Mail" then save', 'Open Mail', 'Go to ""'):
+        assert routes.named_goal(message, state) is None
+
+    with (
+        patch.object(agent_, "choose_engine", side_effect=AssertionError("unexpected router call")),
+        patch.object(agent_, "get_reply", side_effect=AssertionError("unexpected planner call")),
+        patch.object(routes, "open_named", return_value={"page": "/mail", "heading": "Mail"}) as go,
+    ):
+        assert agent_.run_auto_agent('Go to "Mail".', {}, state, {}) == "Opened and verified Mail at /mail."
+        go.assert_called_once_with(state, "Mail")
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

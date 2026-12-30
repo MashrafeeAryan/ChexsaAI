@@ -160,7 +160,7 @@ def run_auto_agent(message, state, browser, desktop):
         first_word = message.strip().casefold().split(maxsplit=1)[:1]
         is_checkpoint = first_word in (["/checkpoint"], ["/restore"], ["/forget_task"], ["/remember"], ["/tasks"])
         map_request = first_word and first_word[0] in routes_.COMMANDS
-        if map_request or is_checkpoint or (resuming and saved.get("status") == "paused"):
+        if map_request or routes_.named_goal(message, browser) or is_checkpoint or (resuming and saved.get("status") == "paused"):
             choice = {"mode": "browser"}
         else:
             choice = choose_engine(message)
@@ -325,6 +325,11 @@ def _run_request(message, browser, *, export=None):
     parts = message.strip().split(maxsplit=1)
     if parts and parts[0].casefold() in routes_.COMMANDS and export is None:
         return routes_.map_command(browser, parts)
+
+    goal = routes_.named_goal(message, browser) if export is None else None
+    if goal:
+        result = routes_.open_named(browser, goal)
+        return f'Opened and verified {result["heading"]} at {result["page"]}.'
 
     remember = bool(parts and parts[0].casefold() == "/remember")
     if remember:

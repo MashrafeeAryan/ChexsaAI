@@ -341,6 +341,21 @@ def named_route(state, goal, *, current=None):
     return ticket
 
 
+def named_goal(message, state):
+    """Recognize only an opted-in, complete goal like Go to "Drafts"."""
+    if not state.get("_site_map"):
+        return None
+    match = re.fullmatch(r'go to "([^"\r\n]{1,160})"[.!]?', message.strip(), re.I)
+    return match[1] if match else None
+
+
+def open_named(state, goal):
+    """Plan and execute one unique known name on the current site."""
+    current = refresh(state)
+    ticket = named_route(state, goal, current=current)
+    return navigate(state, ticket, first_read=current)
+
+
 def request_map(state, command, argument=""):
     """Run a map command and return structured data usable by another agent."""
     if command == "/forget_map" and not argument:
@@ -356,9 +371,7 @@ def request_map(state, command, argument=""):
             offset = int(skip)
         return browser_map(state, argument, offset)
     if command == "/go" and not re.fullmatch(r"[a-f0-9]{12}", argument):
-        current = refresh(state)
-        ticket = named_route(state, argument, current=current)
-        return navigate(state, ticket, first_read=current)
+        return open_named(state, argument)
     if not re.fullmatch(r"[a-f0-9]{12}", argument):
         raise ValueError("Use one current route ID from /map.")
     if command == "/preview":
