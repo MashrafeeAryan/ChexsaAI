@@ -250,6 +250,20 @@ def test_verify_rechecks_the_live_result_without_another_visit():
         visit.assert_not_called()
 
 
+def test_commands_accept_only_current_handles_and_can_forget_everything():
+    """No arbitrary URLs, code, or extra actions can be supplied in place of a route."""
+    state, book = example_map()
+    ticket = routes.list_routes(book, HOME)["routes"][0]["id"]
+    assert ticket in routes.map_command(state, ["/PREVIEW", ticket])
+    for goal in (HOME, "bad", ticket + " and submit", ""):
+        with unittest.TestCase().assertRaises(ValueError):
+            routes.map_command(state, ["/go", goal])
+    assert routes.request_map(state, "/forget_map") == {"forgotten": True}
+    assert "_site_map" not in state
+    with unittest.TestCase().assertRaises(RuntimeError):
+        routes.request_map(state, "/go", ticket)
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

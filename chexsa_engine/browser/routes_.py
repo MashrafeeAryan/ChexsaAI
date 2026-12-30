@@ -1,8 +1,10 @@
 """Build a short-lived navigation map from pages Chexsa actually sees."""
 
 from collections import deque
+import json
 import re
 from secrets import token_hex
+from playwright.sync_api import Error as BrowserError
 from urllib.parse import urlsplit
 
 from chexsa_engine.browser.browser_ import _node_call, page_links, read_page
@@ -281,3 +283,34 @@ def verify(state, ticket):
     else:
         book.pop("receipt", None)
     return {"id": ticket, "verified": matches, "expected": heading, "current": landmark(current)}
+
+
+COMMANDS = {"/map", "/preview", "/go", "/verify", "/forget_map"}
+
+
+def request_map(state, command, argument=""):
+    """Run a map command and return structured data usable by another agent."""
+    if command == "/forget_map" and not argument:
+        state.pop("_site_map", None)
+        return {"forgotten": True}
+    if command == "/map":
+        return browser_map(state, argument)
+    if not re.fullmatch(r"[a-f0-9]{12}", argument):
+        raise ValueError("Use one current route ID from /map.")
+    if command == "/preview":
+        return preview(state, argument)
+    if command == "/go":
+        return navigate(state, argument)
+    if command == "/verify":
+        return verify(state, argument)
+    raise ValueError("Unknown browser map command.")
+
+
+def map_command(state, parts):
+    """Print one small JSON result. A failed navigation is never replayed."""
+    argument = parts[1] if len(parts) == 2 else ""
+    try:
+        result = request_map(state, parts[0].casefold(), argument)
+    except BrowserError:
+        raise RuntimeError("Chrome could not confirm the route. Check the tab. No step was retried.") from None
+    return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
