@@ -50,6 +50,32 @@ Run `python tests/desktop_actions_integration_.py --handoff` on Windows with
 Notepad and Word installed. The test uses two isolated website fixtures and
 opens disposable files in the actual apps.
 
+## Finding a page without its link
+
+In Browser mode, try “Find the release deadline on Office.” Chexsa can look for
+a matching open tab, read the site, and follow the links it sees. If the target is
+unclear, give it the project or course name. Sign in yourself when asked.
+
+You can save private starting addresses in your local `.env`. For example:
+
+```dotenv
+CHEXSA_SITES='{"Office":"https://work.example/","Bills":"https://shop.example/account"}'
+```
+
+Restart Chexsa. “Open Office and check the roadmap” starts at the saved home page.
+Use a plain HTTPS address. Keep login details and temporary links out of this list.
+The names only choose the starting page. The browser reads each site to decide where to go.
+
+A tool that needs one exact page can use a narrower search. For example, “Open my
+Biology Cells assignment in Canvas” starts at the school set in `CANVAS_URL`.
+The search checks visible links on that site for up to ten decisions. It can search
+page text and ask a question. It cannot type, submit forms, or supply its own URL.
+The tool checks the page Chrome reached before it uses the result. A draft still
+needs review and a separate submission request.
+
+Run `python tests/browser_routes_integration_.py` to try the local examples with
+Chrome and scripted replies. These examples check browser behavior without live accounts.
+
 ## Browser navigation map (version 1)
 
 The map answers "What can I reach from this page?" The first `/map` turns
