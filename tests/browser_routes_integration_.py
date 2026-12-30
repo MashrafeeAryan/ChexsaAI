@@ -74,7 +74,56 @@ def main():
     """Exercise site-independent routes without live accounts or API calls."""
     with site() as resources:
         follow_example(*resources)
+        check_changes(*resources)
     print("PASS: mapped, previewed, followed and independently verified a real Chrome route.")
+
+
+
+
+def check_changes(state, pages, requests):
+    """Reject stale, deceptive or interrupted paths without sending navigation twice."""
+    from threading import Event
+
+    tab = state["page"]
+    for replacement in (
+        'node => node.href = "/different"',
+        'node => node.textContent = "Changed"',
+        'node => node.setAttribute("download", "")',
+        'node => node.setAttribute("target", "_blank")',
+        'node => node.after(node.cloneNode(true))',
+        'node => node.replaceWith(document.createElement("button"))',
+    ):
+        tab.goto("https://map.test/")
+        ticket = routes_.browser_map(state)["routes"][0]["id"]
+        tab.locator("a").evaluate(replacement)
+        try:
+            routes_.navigate(state, ticket)
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError(replacement)
+        assert tab.url == "https://map.test/" and requests[-1] == "/"
+
+    tab.goto("https://map.test/")
+    ticket = routes_.browser_map(state)["routes"][0]["id"]
+    tab.reload()
+    try:
+        routes_.navigate(state, ticket)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("Reloaded document accepted a stale route.")
+
+    token = routes_.browser_map(state)["routes"][0]["id"]
+    event = Event()
+    event.set()
+    try:
+        routes_.navigate(dict(state, _cancel=event), token)
+    except InterruptedError:
+        pass
+    else:
+        raise AssertionError("Cancelled navigation ran.")
+    assert tab.url == "https://map.test/"
 
 
 if __name__ == "__main__":
