@@ -137,7 +137,9 @@ def check_link_search(state, pages, requests):
         payload = json.loads(kwargs["messages"][-1]["content"])
         view = payload["page"]
         name = next(steps)
-        if name:
+        if isinstance(name, dict):
+            action = name
+        elif name:
             match = re.search(r'^\[(\d+)\] link "' + name + '"', view["elements"], re.M)
             assert match, view["elements"]
             action = {"action": "follow_link", "backend_node_id": int(match[1])}
@@ -160,8 +162,36 @@ def check_link_search(state, pages, requests):
         assert agent_.run_agent("When is the roadmap due?", state) == "Due Friday"
     assert requests == ["/", "/projects", "/roadmap"], requests
 
-    # Replacing a link with a look-alike must not retarget a decision.
+    # A tool can ask for a missing page. Only the address Chrome reached is returned.
     page = state["page"]
+    page.goto("https://map.test/")
+    steps = iter(["Projects", "Roadmap", {"action": "found"}])
+    with patch.object(llm_, "model_client", return_value=(client, "script")):
+        found = routes_.locate_page(state, "Find my roadmap", lambda url: url.endswith("/roadmap"))
+        assert found == ("https://map.test/roadmap", "")
+
+    for proposal in (
+        {"action": "found", "url": "https://map.test/other"},
+        {"action": "click", "backend_node_id": 12},
+        {"action": "navigate", "url": "https://other.test/"},
+        {"action": "follow_link", "backend_node_id": -1},
+    ):
+        steps = iter([proposal])
+        with patch.object(llm_, "model_client", return_value=(client, "script")):
+            try:
+                routes_.locate_page(state, "Find a plan", lambda url: True)
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError(proposal)
+        assert page.url == "https://map.test/roadmap"
+
+    steps = iter([{"action": "found"}])
+    with patch.object(llm_, "model_client", return_value=(client, "script")):
+        url, question = routes_.locate_page(state, "Find a bill", lambda url: False)
+        assert not url and question
+
+    # Replacing a link with a look-alike must not retarget a decision.
     page.goto("https://map.test/")
     reading = agent_.read_page(page)
     target = next(iter(reading["controls"]))

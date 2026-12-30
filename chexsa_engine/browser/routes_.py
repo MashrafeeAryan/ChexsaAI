@@ -275,6 +275,78 @@ def follow_link(page, reading, target):
     raise RuntimeError("That link is no longer available. Read the page again.")
 
 
+def locate_page(state, request, matches):
+    """Find a page on the open site. Return (verified URL, question).
+
+    Example: "Find April's invoice" -> ("https://example.test/bills/4", "").
+    The caller supplies the final address check. The model can only pick links.
+    """
+    from chexsa_engine.browser.llm_ import get_reply
+    from chexsa_engine.observations_ import find_page_text
+
+    page = state["page"]
+    start = page.url
+    history = []
+    previous = None
+    seen = set()
+
+    for _ in range(10):
+        check_cancelled(state)
+        if not same_site(start, page.url) or not eligible_page(page.url):
+            return "", "Check the sign-in or site address, then try again."
+
+        reading = read_page(page)
+        if reading["url"] != page.url or not same_site(start, reading["url"]) or not eligible_page(page.url):
+            return "", "The site changed during the search. Check the tab."
+
+        # Text search stays local. Only send matches from the current document.
+        if history and history[-1]["action"]["action"] == "find_text":
+            search = history[-1]["action"]
+            history[-1]["result"] = {
+                "source": page.url,
+                **find_page_text(reading, search["query"], search.get("offset", 0)),
+            }
+
+        choice = get_reply(request, reading, history, previous, locating=True)
+        check_cancelled(state)
+        if page.url != reading["url"] or state["page"] is not page:
+            return "", "The page changed during the search. Check the tab."
+
+        kind = choice["action"]
+        if kind == "reply":
+            return "", choice["text"]
+        if kind == "found":
+            # Reloading can replace a document even if the address stays the same.
+            fresh = read_page(page)
+            if (
+                fresh["document_id"] == reading["document_id"]
+                and fresh["url"] == reading["url"] == page.url
+                and fresh["title"] == reading["title"]
+                and fresh["headings"] == reading["headings"]
+                and matches(page.url)
+            ):
+                return page.url, ""
+            return "", "The page did not match the requested destination. Which page did you mean?"
+
+        # Stop a loop instead of paying for the same search again.
+        step = (page.url, tuple(sorted(choice.items())))
+        if step in seen:
+            return "", "I reached the same search step twice. Which item should I look for?"
+        seen.add(step)
+
+        if kind == "follow_link":
+            result = follow_link(page, reading, choice["backend_node_id"])
+        elif kind in ("find_elements", "find_text"):
+            result = "Check the search results."
+        else:
+            raise RuntimeError("Unsupported page search action.")
+
+        history.append({"action": choice, "result": result})
+        previous = reading
+
+    return "", "I reached the search limit. Can you narrow down the item?"
+
+
 def navigate(state, ticket, *, first_read=None):
     """Use a route once. Stop at the first uncertain step and never replay it."""
     saved = state.get("_browser_task") or {}
