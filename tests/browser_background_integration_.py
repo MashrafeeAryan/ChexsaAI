@@ -1,5 +1,6 @@
 """Run real background Chrome checks against local websites only."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 import sys
@@ -116,15 +117,50 @@ def check_saved_and_scheduled_report(state):
     assert background_.run_background(f"/changes {name}", restarted) == "No new or updated work was visible."
 
 
+def check_idle_connection(server):
+    """An unused Chrome connection must not block a second request during a profile restart."""
+    from http.client import HTTPConnection
+    from socket import create_connection
+
+    host, port = server.server_address
+    with create_connection((host, port), timeout=3):
+        client = HTTPConnection(host, port, timeout=3)
+        try:
+            client.request("GET", "/projects")
+            response = client.getresponse()
+            assert response.status == 200 and b"Example projects" in response.read()
+        finally:
+            client.close()
+
+
 def main():
     """Run with a fresh temporary Chrome profile and local watch database."""
-    with TemporaryDirectory() as directory, make_server("127.0.0.1", 0, fixture_site) as server:
+    with (
+        TemporaryDirectory() as directory,
+        ThreadPoolExecutor(max_workers=8) as workers,
+        make_server("127.0.0.1", 0, fixture_site) as server,
+    ):
+        def respond(connection, address):
+            """Keep a speculative connection off the main loop and close it if it stays idle."""
+            try:
+                connection.settimeout(6)
+                server.finish_request(connection, address)
+            except TimeoutError:
+                pass  # No HTTP request arrived on this connection.
+            except OSError:
+                server.handle_error(connection, address)
+            finally:
+                server.shutdown_request(connection)
+
+        # Chrome can reserve a connection before it needs it. Serve other tabs meanwhile.
+        server.process_request = lambda connection, address: workers.submit(respond, connection, address)
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             root = Path(directory)
             state = {"_profile": root / "chrome", "_background_db": root / "watch.sqlite3"}
             url = f"http://127.0.0.1:{server.server_port}"
+            check_idle_connection(server)
             check_course(url, state)
             check_projects(url, state)
             check_profile(url, state)
