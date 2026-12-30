@@ -257,7 +257,7 @@ def test_commands_accept_only_current_handles_and_can_forget_everything():
     assert ticket in routes.map_command(state, ["/PREVIEW", ticket])
     for goal in (HOME, "bad", ticket + " and submit", ""):
         with unittest.TestCase().assertRaises(ValueError):
-            routes.map_command(state, ["/go", goal])
+            routes.map_command(state, ["/verify", goal])
     assert routes.request_map(state, "/forget_map") == {"forgotten": True}
     assert "_site_map" not in state
     with unittest.TestCase().assertRaises(RuntimeError):
@@ -317,6 +317,19 @@ def test_failed_arrival_cannot_teach_a_route_through_an_error_page():
         with unittest.TestCase().assertRaisesRegex(RuntimeError, "Verified 0"):
             routes.navigate(state, ticket)
     assert not routes.list_routes(book, HOME, "inbox")["routes"]
+
+
+def test_exact_names_require_a_single_known_destination():
+    """An unknown link needs a deliberate ID. A duplicate needs an explicit path or ID."""
+    state, book = example_map()
+    with patch.object(routes, "refresh", return_value=(reading("", "Home"), [])):
+        assert routes.preview(state, routes.named_route(state, "MAIL"))["steps"][0]["path"] == "/mail"
+        for name in ("mai", "Inbox", "mail and send"):
+            with unittest.TestCase().assertRaises(RuntimeError):
+                routes.named_route(state, name)
+        book["pages"][HOME]["links"].append(("Mail", HOME + "other"))
+        with unittest.TestCase().assertRaises(RuntimeError):
+            routes.named_route(state, "mail")
 
 
 def load_tests(loader, tests, pattern):

@@ -292,6 +292,26 @@ def verify(state, ticket):
 COMMANDS = {"/map", "/preview", "/go", "/verify", "/forget_map"}
 
 
+def named_route(state, goal):
+    """Accept an exact displayed destination like 'Work > Drafts'. Never use fuzzy matches."""
+    if not goal or len(goal) > 160:
+        raise ValueError("Give a route ID or an exact destination shown by /map.")
+    reading, _ = refresh(state)
+    source = page_key(reading["url"])
+    book = state["_site_map"]
+    matches = []
+    for path in paths_from(book, source):
+        labels = [edge[1] for edge in path]
+        names = (labels[-1], " > ".join(labels), path[-1][3] or "")
+        if any(name.casefold() == goal.casefold() for name in names):
+            matches.append(path)
+    if len(matches) != 1 or not matches[0][-1][3]:
+        raise RuntimeError("Use /map to choose a unique route ID. Named navigation needs a previously visited page.")
+    ticket = token_hex(6)
+    book["tickets"][ticket] = (source, book["document"], matches[0])
+    return ticket
+
+
 def request_map(state, command, argument=""):
     """Run a map command and return structured data usable by another agent."""
     if command == "/forget_map" and not argument:
@@ -299,6 +319,8 @@ def request_map(state, command, argument=""):
         return {"forgotten": True}
     if command == "/map":
         return browser_map(state, argument)
+    if command == "/go" and not re.fullmatch(r"[a-f0-9]{12}", argument):
+        return navigate(state, named_route(state, argument))
     if not re.fullmatch(r"[a-f0-9]{12}", argument):
         raise ValueError("Use one current route ID from /map.")
     if command == "/preview":
