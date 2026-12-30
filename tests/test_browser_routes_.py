@@ -427,6 +427,16 @@ def test_cli_can_reach_later_matches_without_exposing_hidden_targets():
                 routes.request_map(state, "/map", term)
 
 
+def test_same_document_with_different_heading_cannot_reuse_an_old_ticket():
+    """A sign-in overlay can change the task without changing the URL or Chrome document."""
+    state, book = example_map()
+    ticket = routes.list_routes(book, HOME, "Mail")["routes"][0]["id"]
+    with patch.object(routes, "refresh", return_value=(reading("", "Session ended"), [])), patch.object(routes, "_visit") as visit:
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "document changed"):
+            routes.navigate(state, ticket)
+        visit.assert_not_called()
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

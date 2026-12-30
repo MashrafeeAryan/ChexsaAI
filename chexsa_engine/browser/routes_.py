@@ -152,7 +152,7 @@ def list_routes(book, source, query="", offset=0):
     rows = []
     for path in matches[offset:offset + 12]:
         ticket = token_hex(6)
-        tickets[ticket] = (source, book["document"], path)
+        tickets[ticket] = (source, book["document"], path, book["pages"][source]["heading"])
         _, label, target, heading = path[-1]
         rows.append({
             "id": ticket, "via": [edge[1] for edge in path],
@@ -177,7 +177,7 @@ def lookup(state, ticket):
 
 def preview(state, ticket):
     """List the steps and expected evidence without opening a page."""
-    _, _, path = lookup(state, ticket)
+    _, _, path, _ = lookup(state, ticket)
     return {
         "id": ticket,
         "steps": [
@@ -259,7 +259,7 @@ def navigate(state, ticket, *, first_read=None):
     saved = state.get("_browser_task") or {}
     if saved.get("status") in ("paused", "running") or saved.get("in_flight"):
         raise RuntimeError("There is an unfinished browser task. Check it before navigating.")
-    source, document, path = lookup(state, ticket)
+    source, document, path, source_heading = lookup(state, ticket)
     book = state["_site_map"]
     book["tickets"].clear()
     book.pop("receipt", None)
@@ -274,7 +274,10 @@ def navigate(state, ticket, *, first_read=None):
             before, links = refresh(state)
         if state.get("_site_map") is not book or state.get("page") is not page:
             raise RuntimeError("The selected tab or site changed. Request a new map.")
-        if completed == 0 and (page_key(before["url"]) != source or before.get("document_id") != document):
+        if completed == 0 and (
+            page_key(before["url"]) != source or before.get("document_id") != document
+            or landmark(before) != source_heading
+        ):
             raise RuntimeError("The tab or document changed. Request a new map.")
         if completed and not arrived(before, path[completed - 1][2], path[completed - 1][3]):
             raise RuntimeError(f"Verified {completed} steps. The intermediate page changed.")
@@ -334,7 +337,7 @@ def named_route(state, goal, *, current=None):
     if len(matches) != 1 or not matches[0][-1][3]:
         raise RuntimeError("Use /map to choose a unique route ID. Named navigation needs a previously visited page.")
     ticket = token_hex(6)
-    book["tickets"][ticket] = (source, book["document"], matches[0])
+    book["tickets"][ticket] = (source, book["document"], matches[0], book["pages"][source]["heading"])
     return ticket
 
 
