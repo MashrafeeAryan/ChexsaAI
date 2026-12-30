@@ -213,13 +213,15 @@ def timed_trip(state, mapped, tokenizer):
     client.chat.completions.create.side_effect = choose
     with patch.object(llm_, "model_client", return_value=(client, "script")):
         start = perf_counter()
-        answer = agent_.run_agent("/go Drafts" if mapped else "Go to Drafts via Work.", state)
+        session = state if mapped else {"page": page, "playwright": state["playwright"]}
+        answer = agent_.run_agent('Go to "Drafts".', session)
         elapsed = perf_counter() - start
 
     assert page.url == "https://map.test/work/drafts" and page.locator("h1").inner_text() == "Drafts"
-    assert len(calls) == state["last_metrics"]["model_calls"] == (0 if mapped else 3)
+    assert len(calls) == session["last_metrics"]["model_calls"] == (0 if mapped else 3)
     if mapped:
-        assert json.loads(answer)["verified"]
+        assert answer == "Opened and verified Drafts at /work/drafts."
+        assert session["last_metrics"]["outcome"] == "verified"
     else:
         assert answer == "Drafts opened."
     return {
@@ -246,6 +248,8 @@ def benchmark():
         page = state["page"]
         for path in pages:
             pages[path] += "".join(f"<button>Open row {n}</button>" for n in range(200))
+        # Put the actual destinations ahead of the long, unrelated list on both runs.
+        pages["/"] = pages["/"].replace("<nav>", "").replace("</nav>", "")
         page.reload()
         start = perf_counter()
         for label in ("Work", "Drafts"):
