@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 from chexsa_engine.browser.browser_ import _node_call, page_links, read_page
 from app_runtime_ import check_cancelled
+from chexsa_engine.task_metrics_ import record_outcome, time_step
 
 
 def page_key(url):
@@ -223,3 +224,39 @@ def checked_link(page, reading, links, edge):
     if valid is not True or page.url != source:
         raise RuntimeError("The live link could not be confirmed. No input was sent.")
     return matches[0]
+
+
+@time_step("action")
+def _visit(page, url):
+    """Open the exact web address instead of dispatching page click handlers."""
+    response = page.goto(url, wait_until="domcontentloaded", timeout=10000)
+    if not response or not response.ok or response.request.redirected_from is not None:
+        raise RuntimeError("The destination redirected or failed. Check the tab before continuing.")
+
+
+def navigate(state, ticket):
+    """Use a route once. Stop at the first uncertain step and never replay it."""
+    source, document, path = lookup(state, ticket)
+    book = state["_site_map"]
+    book["tickets"].clear()
+    book.pop("receipt", None)
+    page = state["page"]
+    completed = 0
+
+    for edge in path:
+        before, links = refresh(state)
+        if completed == 0 and (page_key(before["url"]) != source or before.get("document_id") != document):
+            raise RuntimeError("The tab or document changed. Request a new map.")
+        checked_link(page, before, links, edge)
+        check_cancelled(state)
+        _, label, target, heading = edge
+        _visit(page, target)
+        check_cancelled(state)
+        after, _ = refresh(state)
+        if not arrived(after, target, heading or label):
+            raise RuntimeError(f"Verified {completed} steps. The next page did not match its expected address and heading.")
+        completed += 1
+
+    book["receipt"] = (ticket, target, heading or label)
+    record_outcome("verified")
+    return {"id": ticket, "verified": True, "steps": completed, "page": urlsplit(target).path, "heading": heading or label}

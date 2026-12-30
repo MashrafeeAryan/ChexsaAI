@@ -186,6 +186,39 @@ def test_only_the_fresh_exact_link_can_be_confirmed():
             routes.checked_link(tab, reading("", "Home"), [live], edge)
 
 
+def test_multihop_rechecks_every_page_and_uses_a_ticket_once():
+    """One request follows a confirmed route without asking for each click."""
+    state, book = example_map()
+    ticket = routes.list_routes(book, HOME, "inbox")["routes"][0]["id"]
+    pages = [reading("", "Home"), reading("mail", "Mail"), reading("mail", "Mail"), reading("inbox", "Inbox")]
+    with (
+        patch.object(routes, "refresh", side_effect=[(page, []) for page in pages]),
+        patch.object(routes, "checked_link") as guard,
+        patch.object(routes, "_visit") as visit,
+    ):
+        result = routes.navigate(state, ticket)
+        assert result["verified"] and result["steps"] == 2
+        assert visit.call_count == guard.call_count == 2
+        with unittest.TestCase().assertRaises(RuntimeError):
+            routes.navigate(state, ticket)
+        assert visit.call_count == 2
+
+
+def test_changed_document_or_wrong_landing_never_replays_a_route():
+    """Reject stale tickets before sending input, and stop on a sign-in screen."""
+    for start, count in ((reading("", "Home", 12), 0), (reading("", "Home"), 1)):
+        state, book = example_map()
+        ticket = routes.list_routes(book, HOME, "Inbox")["routes"][0]["id"]
+        with (
+            patch.object(routes, "refresh", side_effect=[(start, []), (reading("mail", "Sign in"), [])]),
+            patch.object(routes, "checked_link"),
+            patch.object(routes, "_visit") as visit,
+        ):
+            with unittest.TestCase().assertRaises(RuntimeError):
+                routes.navigate(state, ticket)
+            assert visit.call_count == count and "receipt" not in book and not book["tickets"]
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(
