@@ -27,7 +27,7 @@ def site():
         from urllib.parse import urlsplit
 
         target = urlsplit(route.request.url)
-        assert target.netloc == "map.test"
+        assert target.netloc in ("map.test", "office.test")
         requests.append(target.path)
         route.fulfill(status=200, content_type="text/html", body=pages.get(target.path, "<h1>Missing</h1>"))
 
@@ -140,8 +140,9 @@ def check_link_search(state, pages, requests):
         if isinstance(name, dict):
             action = name
         elif name:
-            match = re.search(r'^\[(\d+)\] link "' + name + '"', view["elements"], re.M)
-            assert match, view["elements"]
+            displayed = view["elements"] + "\n" + view.get("search", {}).get("elements", "")
+            match = re.search(r'^\[(\d+)\] link "' + name + '"', displayed, re.M)
+            assert match, displayed
             action = {"action": "follow_link", "backend_node_id": int(match[1])}
         else:
             assert "Due Friday" in json.dumps(view), view
@@ -194,15 +195,22 @@ def check_link_search(state, pages, requests):
         url, question = routes_.locate_page(state, "Find a bill", lambda url: False)
         assert not url and question
 
-    # A saved site name is enough to start on the right dashboard from another tab.
-    steps = iter(["Projects", "Roadmap", None])
+    # On a second domain the right link is buried below 80 unrelated buttons.
+    pages["/office"] = '<h1>Office</h1>' + "".join(f"<button>Row {i}</button>" for i in range(80))
+    pages["/office"] += '<a href="/billing">Statements</a>'
+    pages["/billing"] = '<h1>Statements</h1><a href="/april">April</a>'
+    pages["/april"] = '<h1>April invoice</h1><p>Due Friday</p>'
+    steps = iter([{"action": "find_elements", "query": "Statements"}, "Statements", "April", None])
+    requests.clear()
     with (
-        patch.dict("os.environ", {"CHEXSA_SITES": '{"Office":"https://map.test/"}'}),
+        patch.dict("os.environ", {"CHEXSA_SITES": '{"Office":"https://office.test/office"}'}),
         patch.object(llm_, "model_client", return_value=(client, "script")),
     ):
-        answer = agent_.run_agent("Open Office and find the roadmap deadline", state)
+        answer = agent_.run_agent("Open Office and find the April invoice deadline", state)
         assert answer == "Due Friday"
-        assert page.url.endswith("/roadmap")
+        assert requests == ["/office", "/billing", "/april"], requests
+        assert state["page"].url == "https://office.test/april"
+        assert page.url == "https://map.test/roadmap"
 
     # Run the same browser search for a tool that needs one exact page.
     pages["/"] = '<h1>Home</h1><a href="/biology">Biology</a>'
