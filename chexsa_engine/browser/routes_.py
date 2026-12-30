@@ -1,6 +1,7 @@
 """Build a short-lived navigation map from pages Chexsa actually sees."""
 
 import re
+from secrets import token_hex
 from urllib.parse import urlsplit
 
 
@@ -58,3 +59,33 @@ def eligible_link(source, destination, name):
         or re.search(r"[a-zA-Z0-9_-]{24,}|\d{8,}", path)
         or any(ord(char) < 32 or 0x202A <= ord(char) <= 0x202E for char in name)
     )
+
+
+def remember_page(state, reading, links):
+    """Record what is visible now, dropping old edges when a page is revisited."""
+    url = page_key(reading["url"])
+    page = state.get("page")
+    book = state.get("_site_map")
+    if not url or page is None:
+        state.pop("_site_map", None)
+        return None
+    if not book or book["tab"] is not page or not same_site(book["root"], url):
+        book = {"root": url, "tab": page, "pages": {}, "tickets": {}}
+        state["_site_map"] = book
+
+    pages = book["pages"]
+    if url not in pages and len(pages) >= 48:
+        del pages[next(iter(pages))]
+
+    # Keep names and destinations. Chrome IDs are valid only for this reading.
+    exits = {}
+    for _, label, destination in links:
+        if eligible_link(url, destination, label):
+            key = (label, page_key(destination))
+            exits[key] = exits.get(key, 0) + 1
+
+    pages[url] = {
+        "links": [pair for pair, count in exits.items() if count == 1][:80],
+    }
+    book["tickets"].clear()
+    return book

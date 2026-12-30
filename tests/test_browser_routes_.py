@@ -53,6 +53,26 @@ def test_link_metadata_stays_local_and_requires_the_latest_reading():
             browser_.page_links(tab, dict(reading))
 
 
+HOME = "https://example.test/"
+
+
+def test_map_replaces_outdated_links_and_stays_bounded():
+    """Old IDs never enter the graph, and revisiting a page replaces its old edges."""
+    state = {"page": object()}
+    reading = {"url": HOME}
+    link = (73127, "Help", HOME + "help")
+    book = routes.remember_page(state, reading, [link, link, (8, "Info", HOME + "info")])
+    assert book["pages"][HOME]["links"] == [("Info", HOME + "info")]
+    assert "73127" not in str(book)
+    routes.remember_page(state, reading, [link])
+    assert book["pages"][HOME]["links"] == [("Help", HOME + "help")]
+    for index in range(52):
+        routes.remember_page(state, {"url": HOME + str(index)}, [])
+    assert len(book["pages"]) == 48 and HOME not in book["pages"]
+    routes.remember_page(state, {"url": HOME + "?token=X"}, [])
+    assert "_site_map" not in state
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(
