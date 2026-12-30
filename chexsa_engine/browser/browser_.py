@@ -201,7 +201,8 @@ def _ax_states(node):
 
 
 @time_step("observation")
-def read_page(page):
+def read_page(page, *, map_only=False):
+    """Read the live Chrome tree. A map needs just navigation links and headings."""
     previous = _observations.pop(page, None)
     if previous:
         try:
@@ -228,6 +229,12 @@ def read_page(page):
 
             role = node.get("role", {}).get("value", "").lower()
             name = node.get("name", {}).get("value", "")
+
+            if map_only:
+                if role in ("dialog", "alertdialog"):
+                    raise RuntimeError("Close the dialog before mapping or following links.")
+                if role not in ("heading", "link"):
+                    continue  # Skip controls unrelated to this navigation request.
 
             # Read ordinary text from this same tree. InlineTextBox repeats it.
             if role == "statictext" and name.strip():

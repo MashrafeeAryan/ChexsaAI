@@ -387,6 +387,20 @@ def test_tab_switch_during_an_arrival_cannot_prove_completion():
         assert "receipt" not in book
 
 
+def test_map_refresh_asks_only_for_navigation_content():
+    """A form with thousands of rows needs no row descriptions to find a link."""
+    from unittest.mock import Mock
+
+    page = Mock()
+    page.is_closed.return_value = False
+    with (
+        patch.object(routes, "read_page", return_value=reading("", "Home")) as observe,
+        patch.object(routes, "page_links", return_value=[]),
+    ):
+        assert routes.browser_map({"page": page})["routes"] == []
+        observe.assert_called_once_with(page, map_only=True)
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

@@ -194,7 +194,7 @@ def refresh(state):
     if page is None or page.is_closed():
         state.pop("_site_map", None)
         raise RuntimeError("Open a website first, then ask for a map.")
-    reading = read_page(page)
+    reading = read_page(page, map_only=True)
     check_cancelled(state)
     links = page_links(page, reading)
     book = remember_page(state, reading, links)
