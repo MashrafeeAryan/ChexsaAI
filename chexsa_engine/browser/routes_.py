@@ -261,6 +261,9 @@ def navigate(state, ticket):
         check_cancelled(state)
         after, _ = refresh(state)
         if not arrived(after, target, heading or label):
+            # A failed landing must not become the new evidence for another route.
+            book["pages"].pop(target, None)
+            book["pages"].pop(page_key(after["url"]), None)
             raise RuntimeError(f"Verified {completed} steps. The next page did not match its expected address and heading.")
         completed += 1
 
@@ -282,6 +285,7 @@ def verify(state, ticket):
         record_outcome("verified")
     else:
         book.pop("receipt", None)
+        book["pages"].pop(url, None)
     return {"id": ticket, "verified": matches, "expected": heading, "current": landmark(current)}
 
 

@@ -305,6 +305,20 @@ def test_the_map_learns_only_after_opt_in_and_clears_on_site_change():
         assert "_site_map" not in state
 
 
+def test_failed_arrival_cannot_teach_a_route_through_an_error_page():
+    """Never use a sign-in page as the new expected heading for the next trip."""
+    state, book = example_map()
+    ticket = routes.list_routes(book, HOME, "inbox")["routes"][0]["id"]
+    with (
+        patch.object(routes, "refresh", side_effect=[(reading("", "Home"), []), (reading("mail", "Sign in"), [])]),
+        patch.object(routes, "checked_link"),
+        patch.object(routes, "_visit"),
+    ):
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "Verified 0"):
+            routes.navigate(state, ticket)
+    assert not routes.list_routes(book, HOME, "inbox")["routes"]
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(
