@@ -144,6 +144,8 @@ def check_changes(state, pages, requests):
         'node => node.setAttribute("download", "")',
         'node => node.setAttribute("target", "_blank")',
         'node => node.after(node.cloneNode(true))',
+        'node => {const edit = document.createElement("input"); node.after(edit); edit.value = "Unsent";}',
+        'node => {const d = document.createElement("dialog"); node.after(d); d.showModal();}',
         'node => node.replaceWith(document.createElement("button"))',
     ):
         tab.goto("https://map.test/")

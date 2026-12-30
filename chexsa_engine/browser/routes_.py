@@ -222,6 +222,20 @@ def checked_link(page, reading, links, edge):
     valid = _node_call(page, matches[0], """function(expected) {
         if (!this.isConnected || this.ownerDocument !== document || window !== window.top) return false;
         if (!this.matches('a[href]') || this.href !== expected) return false;
+        // Navigation would discard edits. Check for local changes without reading any values into the map.
+        if (document.querySelector('dialog[open], [aria-modal=true], [contenteditable=true]')) return false;
+        for (const field of document.querySelectorAll('input, select, textarea')) {
+            if (field.matches('input[type=hidden], input[type=submit], input[type=button]')) continue;
+            if (field.tagName === 'SELECT') {
+                const options = Array.from(field.options);
+                const fallback = !field.multiple && !options.some(option => option.defaultSelected);
+                if (options.some((opt, i) => opt.selected !== (opt.defaultSelected || (fallback && i === 0)))) return false;
+            } else if (field.matches('[type=checkbox], [type=radio]')) {
+                if (field.checked !== field.defaultChecked) return false;
+            } else if (field.value !== field.defaultValue) {
+                return false;
+            }
+        }
         if (this.closest('form, [inert], [aria-disabled=true], [hidden], [aria-hidden=true]')) return false;
         if (this.matches('[download], [onclick], [ping], [attributionsrc]')) return false;
         if (this.target && this.target.toLowerCase() !== '_self') return false;
