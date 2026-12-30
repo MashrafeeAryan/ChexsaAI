@@ -1312,6 +1312,12 @@ class AgentModelPayloadTests(unittest.TestCase):
         self.assertIn('entire request', connected)
         self.assertNotIn('"verify":', llm_.browser_prompt(None, [], ""))
 
+    def test_link_search_prompt_only_appears_for_links(self):
+        """Skip link instructions for a page that only shows a form."""
+        search = '"action":"follow_link"'
+        assert search in llm_.browser_prompt({}, [], '[3] link "Reports"')
+        assert search not in llm_.browser_prompt({}, [], '[3] textbox "Paste link here"')
+
     def test_start_prompt_only_lists_actions_available_without_a_page(self):
         """Show page tools once the model has a page it can act on."""
         environment = {

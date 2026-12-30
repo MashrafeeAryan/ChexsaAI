@@ -38,7 +38,6 @@ Follow the request. Do not invent a destination or claim an action already ran.
 SYSTEM_PROMPT = """You are ChexsaAI. Return one JSON action.
 {"action":"navigate","url":"https://example.com"}
 {"action":"click","backend_node_id":18}
-{"action":"follow_link","backend_node_id":12} follows a plain same-site link. Find the requested page via visible links and local search before asking for its URL. Ask if several match.
 {"action":"type","backend_node_id":12,"text":"Hello"} replaces field text.
 {"action":"find_elements","query":"Send","offset":0} searches locally. Empty query lists controls; use next_offset.
 {"action":"batch","actions":[{"action":"type","backend_node_id":12,"text":"Hello"},{"action":"click","backend_node_id":18}],"verify":{"text":"Results ready","timeout":2,"finish":true}}
@@ -94,6 +93,11 @@ def browser_prompt(observation, history, descriptions):
     if "combobox" in roles:
         groups.add("choices")
     extras = [text for group, text in _EXTRA_ACTIONS.items() if group in groups]
+    if "link" in roles:
+        extras.append(
+            '{"action":"follow_link","backend_node_id":12} follows a plain same-site link. '
+            'Use shown links and local search before asking for a URL. Ask if several match.'
+        )
     return "\n".join([SYSTEM_PROMPT, *extras])
 
 
