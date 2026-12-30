@@ -358,6 +358,15 @@ def test_agent_session_denies_redirects_scripts_files_and_other_origins():
         reply.dispose.assert_called_once()
 
 
+def test_sensitive_start_drops_a_previously_open_map():
+    """A blocked path must be excluded as a source, too."""
+    state, _ = example_map()
+    for path in ("logout", "payment/checkout", "reset/token", "private/934758291847"):
+        assert routes.remember_page(state, reading(path, "Account"), []) is None
+        assert "_site_map" not in state
+    assert routes.eligible_page("https://example.test")
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

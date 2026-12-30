@@ -117,8 +117,8 @@ def map_session(start):
     from chexsa_engine.browser import routes_
 
     home = routes_.page_key(start)
-    if home != start or not routes_.eligible_link(home.rsplit("/", 1)[0] + "/map-probe", home, "Start"):
-        raise ValueError("Choose a plain starting URL with an explicit path.")
+    if not routes_.eligible_page(home):
+        raise ValueError("Choose a plain starting web address.")
     state = {}
     worker = ThreadPoolExecutor(max_workers=1)
 

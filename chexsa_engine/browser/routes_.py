@@ -51,20 +51,24 @@ _RISK = re.compile(
 )
 
 
+def eligible_page(url):
+    """Skip account commands and token-like paths, including on a session's first page."""
+    if not page_key(url):
+        return False
+    path = urlsplit(url).path
+    return not _RISK.search(path) and not re.search(r"[a-zA-Z0-9_-]{24,}|\d{8,}", path)
+
+
 def eligible_link(source, destination, name):
     """Only offer short, plain navigation labels on the same site."""
     if not isinstance(name, str) or not 0 < len(name) <= 80:
         return False
     if name != " ".join(name.split()) or not name or "@" in name or "://" in name:
         return False
-    if not same_site(source, destination) or page_key(source) == page_key(destination):
-        return False
-
-    path = urlsplit(destination).path
-    return not (
-        _RISK.search(path) or _RISK.search(name)
-        or re.search(r"[a-zA-Z0-9_-]{24,}|\d{8,}", path)
-        or any(ord(char) < 32 or 0x202A <= ord(char) <= 0x202E for char in name)
+    return (
+        same_site(source, destination) and page_key(source) != page_key(destination)
+        and eligible_page(destination) and not _RISK.search(name)
+        and not any(ord(char) < 32 or 0x202A <= ord(char) <= 0x202E for char in name)
     )
 
 
@@ -86,7 +90,7 @@ def remember_page(state, reading, links):
     url = page_key(reading["url"])
     page = state.get("page")
     book = state.get("_site_map")
-    if not url or page is None:
+    if not eligible_page(url) or page is None:
         state.pop("_site_map", None)
         return None
     if not book or book["tab"] is not page or not same_site(book["root"], url):
@@ -363,7 +367,7 @@ def serve_document(route, start):
     if (
         request.method != "GET" or request.resource_type != "document"
         or not same_site(start, request.url)
-        or (page_key(start) != page_key(request.url) and not eligible_link(start, request.url, "Page"))
+        or not eligible_page(request.url)
     ):
         route.abort()
         return
