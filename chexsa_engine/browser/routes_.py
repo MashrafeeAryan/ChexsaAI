@@ -236,6 +236,9 @@ def _visit(page, url):
 
 def navigate(state, ticket):
     """Use a route once. Stop at the first uncertain step and never replay it."""
+    saved = state.get("_browser_task") or {}
+    if saved.get("status") in ("paused", "running") or saved.get("in_flight"):
+        raise RuntimeError("There is an unfinished browser task. Check it before navigating.")
     source, document, path = lookup(state, ticket)
     book = state["_site_map"]
     book["tickets"].clear()
@@ -247,6 +250,8 @@ def navigate(state, ticket):
         before, links = refresh(state)
         if completed == 0 and (page_key(before["url"]) != source or before.get("document_id") != document):
             raise RuntimeError("The tab or document changed. Request a new map.")
+        if completed and not arrived(before, path[completed - 1][2], path[completed - 1][3]):
+            raise RuntimeError(f"Verified {completed} steps. The intermediate page changed.")
         checked_link(page, before, links, edge)
         check_cancelled(state)
         _, label, target, heading = edge

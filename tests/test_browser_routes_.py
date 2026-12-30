@@ -219,6 +219,22 @@ def test_changed_document_or_wrong_landing_never_replays_a_route():
             assert visit.call_count == count and "receipt" not in book and not book["tickets"]
 
 
+def test_pending_input_and_midroute_changes_prevent_more_navigation():
+    """No route can override a paused task, or continue through an unexpected dialog."""
+    state, book = example_map()
+    ticket = routes.list_routes(book, HOME, "inbox")["routes"][0]["id"]
+    with patch.object(routes, "_visit") as visit, patch.object(routes, "checked_link"):
+        for task in ({"status": "paused"}, {"status": "running"}, {"in_flight": {"action": "click"}}):
+            with unittest.TestCase().assertRaisesRegex(RuntimeError, "unfinished"):
+                routes.navigate(dict(state, _browser_task=task), ticket)
+        visit.assert_not_called()
+        pages = [reading("", "Home"), reading("mail", "Mail"), reading("mail", "Please sign in")]
+        with patch.object(routes, "refresh", side_effect=[(page, []) for page in pages]):
+            with unittest.TestCase().assertRaisesRegex(RuntimeError, "intermediate"):
+                routes.navigate(state, ticket)
+        visit.assert_called_once()
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(
