@@ -35,3 +35,9 @@ jobs:
       - name: Check background Chrome reports without accounts or API calls
         timeout-minutes: 5
         run: python tests/browser_background_integration_.py
+      - name: Check browser maps and the isolated MCP server on disposable sites
+        timeout-minutes: 5
+        run: |
+          python tests/browser_routes_integration_.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/browser_routes_integration_.py --mcp
