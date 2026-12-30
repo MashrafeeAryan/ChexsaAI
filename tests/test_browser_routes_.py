@@ -332,6 +332,32 @@ def test_exact_names_require_a_single_known_destination():
             routes.named_route(state, "mail")
 
 
+def test_agent_session_denies_redirects_scripts_files_and_other_origins():
+    """MCP has no general URL fetch or form submission capability."""
+    from unittest.mock import Mock
+
+    for method, role, url in (
+        ("GET", "document", "https://other.test/"), ("GET", "document", HOME + "logout"),
+        ("POST", "document", HOME), ("GET", "script", HOME + "code"),
+        ("GET", "document", HOME + "?token=secret"),
+    ):
+        route = Mock()
+        route.request.method, route.request.resource_type, route.request.url = method, role, url
+        routes.serve_document(route, HOME)
+        route.abort.assert_called_once()
+        route.fetch.assert_not_called()
+
+    for status, kind in ((False, "text/html"), (True, "application/pdf"), (True, "text/html")):
+        route = Mock()
+        route.request.method, route.request.resource_type, route.request.url = "GET", "document", HOME
+        reply = route.fetch.return_value
+        reply.ok, reply.headers, reply.url = status, {"content-type": kind}, HOME
+        routes.serve_document(route, HOME)
+        assert route.fulfill.call_count == int(status and kind == "text/html")
+        assert route.fetch.call_args.kwargs["max_redirects"] == 0
+        reply.dispose.assert_called_once()
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

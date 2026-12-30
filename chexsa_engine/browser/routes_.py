@@ -355,3 +355,30 @@ def learn_if_enabled(state, reading):
         remember_page(state, reading, page_links(page, reading))
     except (BrowserError, RuntimeError):
         state.pop("_site_map", None)
+
+
+def serve_document(route, start):
+    """An isolated map server may load only same-site HTML, with redirects disabled."""
+    request = route.request
+    if (
+        request.method != "GET" or request.resource_type != "document"
+        or not same_site(start, request.url)
+        or (page_key(start) != page_key(request.url) and not eligible_link(start, request.url, "Page"))
+    ):
+        route.abort()
+        return
+    try:
+        response = route.fetch(max_redirects=0, timeout=8000)
+        try:
+            kind = response.headers.get("content-type", "").partition(";")[0].strip().lower()
+            if (
+                not response.ok or kind != "text/html"
+                or "content-disposition" in response.headers or response.url != request.url
+            ):
+                route.abort()
+                return
+            route.fulfill(response=response)
+        finally:
+            response.dispose()
+    except BrowserError:
+        route.abort()
