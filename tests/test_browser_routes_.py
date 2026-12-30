@@ -118,6 +118,23 @@ def test_route_length_is_bounded_even_on_large_sites():
     assert max(map(len, routes.paths_from(book, HOME + "0"))) == 5
 
 
+def test_route_search_limits_results_and_expires_old_tickets():
+    """A site with many links can be searched without sending all of them."""
+    book = routes.remember_page({"page": object()}, reading("", "Home"), [
+        (id_, f"Item {id_}", HOME + f"details/{id_}") for id_ in range(28)
+    ])
+    first = routes.list_routes(book, HOME)
+    assert first["matches"] == 28 and first["next"] == len(first["routes"]) == 12
+    tickets = set(book["tickets"])
+    second = routes.list_routes(book, HOME, offset=12)
+    assert second["next"] == 24 and not tickets.intersection(book["tickets"])
+    result = routes.list_routes(book, HOME, "item 27")
+    assert result["matches"] == 1 and result["routes"][0]["via"] == ["Item 27"]
+    assert result["next"] is None and not result["routes"][0]["seen"]
+    with unittest.TestCase().assertRaises(ValueError):
+        routes.list_routes(book, HOME, offset=-1)
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

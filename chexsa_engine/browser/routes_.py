@@ -123,3 +123,34 @@ def paths_from(book, start):
             # A new link may be the last step. Earlier pages need known evidence.
             if heading and len(route) < 5:
                 queue.append((destination, route))
+
+
+def list_routes(book, source, query="", offset=0):
+    """Return up to twelve routes, for example Mail > Inbox, with a fresh lookup ticket."""
+    if not isinstance(query, str) or len(query) > 100 or type(offset) is not int or offset < 0:
+        raise ValueError("Give a short search and a nonnegative whole-number offset.")
+    query = query.strip().casefold()
+    matches = []
+    for route in paths_from(book, source):
+        _, name, url, heading = route[-1]
+        if query in " ".join((name, heading or "", urlsplit(url).path)).casefold():
+            matches.append(route)
+
+    tickets = book["tickets"]
+    tickets.clear()
+    rows = []
+    for path in matches[offset:offset + 12]:
+        ticket = token_hex(6)
+        tickets[ticket] = path
+        _, label, target, heading = path[-1]
+        rows.append({
+            "id": ticket, "via": [edge[1] for edge in path],
+            "path": urlsplit(target).path, "expect": heading or label, "seen": bool(heading),
+        })
+
+    end = offset + len(rows)
+    return {
+        "version": 1, "site": urlsplit(source).netloc,
+        "current": urlsplit(source).path, "heading": book["pages"][source]["heading"],
+        "routes": rows, "matches": len(matches), "next": end if end < len(matches) else None,
+    }
