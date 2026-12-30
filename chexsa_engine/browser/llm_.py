@@ -27,6 +27,8 @@ _client = None
 START_PROMPT = """You are ChexsaAI. Return one JSON object.
 {"action":"navigate","url":"https://example.com"} opens a requested site.
 {"action":"observe"} connects to Chrome and reads the page.
+{"action":"list_tabs"} looks for a requested site before asking for a deep link.
+{"action":"switch_tab","tab":2} selects a tab just listed. Ask if the site is ambiguous.
 {"action":"reply","text":"Answer or ask for missing information"}
 Follow the request. Do not invent a destination or claim an action already ran.
 """
@@ -360,8 +362,7 @@ def get_reply(message, observation=None, history=None, previous=None, *, export=
     elif action.get("action") == "switch_tab" and set(action) == {"action", "tab"}:
         last = history[-1] if history else {}
         if (
-            observation is not None
-            and type(action["tab"]) is int
+            type(action["tab"]) is int
             and last.get("action", {}).get("action") == "list_tabs"
             and any(tab["tab"] == action["tab"] for tab in last["result"]["tabs"])
         ):
@@ -407,7 +408,7 @@ def get_reply(message, observation=None, history=None, previous=None, *, export=
             return action
     elif action in ({"action": "capture_page_text"}, {"action": "capture_selection"}) and observation is not None:
         return action
-    elif action == {"action": "observe"} and observation is None:
+    elif action in ({"action": "observe"}, {"action": "list_tabs"}) and observation is None:
         return action
     elif (
         action.get("action") == "batch"

@@ -750,7 +750,7 @@ def _run_browser_task(task, browser, resuming=False):
             task["status"] = "paused"
             return "Stopped because the AI repeated an action without a page change. Please check the page."
 
-        if action["action"] in ("navigate", "observe"):
+        if action["action"] in ("navigate", "observe", "list_tabs"):
             # Talking to Chexsa alone does not open Chrome.
             if browser.get("playwright") is None:
                 browser["playwright"], browser["page"] = open_browser()
@@ -888,6 +888,10 @@ def _run_browser_task(task, browser, resuming=False):
         last_action, last_observation = action.copy(), observation
         # Observe after every action; the next decision gets current nodes and page state.
         check_cancelled(browser)
+        # A tab list needs addresses only. Read the selected page after switching.
+        if action["action"] == "list_tabs" and observation is None:
+            continue
+
         previous = observation
         observation = (
             next_observation if next_observation is not None else read_page(page)

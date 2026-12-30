@@ -542,6 +542,22 @@ class AgentLoopTests(unittest.TestCase):
         ]
         assert targets[2][0] is other
 
+    def test_find_an_open_site_before_reading_a_page(self):
+        """Look for the right site without reading an unrelated tab."""
+        other = Mock(url="https://work.test/dashboard")
+        other.is_closed.return_value = False
+        self.page.url = "https://unrelated.test/"
+        self.page.context.pages = [self.page, other]
+
+        self.tools["get_reply"].side_effect = [
+            {"action": "list_tabs"},
+            {"action": "switch_tab", "tab": 2},
+            {"action": "reply", "text": "Ready"},
+        ]
+
+        assert agent_.run_agent("Find my work dashboard", {}) == "Ready"
+        self.tools["read_page"].assert_called_once_with(other)
+
     def test_switch_tab_uses_listed_object_and_fresh_observation(self):
         """Selecting a tab reads that exact tab instead of reusing the old controls."""
         other = Mock(url="https://example.test/other")
@@ -1287,6 +1303,18 @@ class AgentModelPayloadTests(unittest.TestCase):
                     )
                 ]
             )
+            request = "Find my work dashboard"
+            response = create.return_value.choices[0].message
+            response.content = '{"action":"list_tabs"}'
+            self.assertEqual(llm_.get_reply(request), {"action": "list_tabs"})
+
+            history = [{"action": {"action": "list_tabs"}, "result": {"tabs": [{"tab": 2}]}}]
+            response.content = '{"action":"switch_tab","tab":2}'
+            self.assertEqual(llm_.get_reply(request, None, history)["tab"], 2)
+            with self.assertRaises(RuntimeError):
+                llm_.get_reply(request)
+
+            response.content = '{"action":"observe"}'
             self.assertEqual(llm_.get_reply("Read my open page"), {"action": "observe"})
             first = create.call_args.kwargs["messages"][0]["content"]
             self.assertIn('"action":"observe"', first)
