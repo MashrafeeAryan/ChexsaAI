@@ -401,6 +401,21 @@ def test_map_refresh_asks_only_for_navigation_content():
         observe.assert_called_once_with(page, map_only=True)
 
 
+def test_known_route_reuses_only_this_requests_first_reading():
+    """A freshly planned name can skip one scan. A later ticket still needs a new reading."""
+    state, _ = example_map()
+    pages = [(reading("", "Home"), []), (reading("mail", "Mail"), [])]
+    with (
+        patch.object(routes, "refresh", side_effect=pages) as read,
+        patch.object(routes, "checked_link") as validate,
+        patch.object(routes, "_visit") as visit,
+    ):
+        assert routes.request_map(state, "/go", "Mail")["verified"]
+        assert read.call_count == 2
+        validate.assert_called_once()
+        visit.assert_called_once()
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

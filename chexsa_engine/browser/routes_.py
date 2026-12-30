@@ -240,7 +240,7 @@ def _visit(page, url):
         raise RuntimeError("The destination redirected or failed. Check the tab before continuing.")
 
 
-def navigate(state, ticket):
+def navigate(state, ticket, *, first_read=None):
     """Use a route once. Stop at the first uncertain step and never replay it."""
     saved = state.get("_browser_task") or {}
     if saved.get("status") in ("paused", "running") or saved.get("in_flight"):
@@ -253,7 +253,11 @@ def navigate(state, ticket):
     completed = 0
 
     for edge in path:
-        before, links = refresh(state)
+        # Only a lookup done inside this call can supply the first fresh reading.
+        if completed == 0 and first_read is not None:
+            before, links = first_read
+        else:
+            before, links = refresh(state)
         if state.get("_site_map") is not book or state.get("page") is not page:
             raise RuntimeError("The selected tab or site changed. Request a new map.")
         if completed == 0 and (page_key(before["url"]) != source or before.get("document_id") != document):
@@ -300,11 +304,11 @@ def verify(state, ticket):
 COMMANDS = {"/map", "/preview", "/go", "/verify", "/forget_map"}
 
 
-def named_route(state, goal):
+def named_route(state, goal, *, current=None):
     """Accept an exact displayed destination like 'Work > Drafts'. Never use fuzzy matches."""
     if not goal or len(goal) > 160:
         raise ValueError("Give a route ID or an exact destination shown by /map.")
-    reading, _ = refresh(state)
+    reading, _ = current if current is not None else refresh(state)
     source = page_key(reading["url"])
     book = state["_site_map"]
     matches = []
@@ -328,7 +332,9 @@ def request_map(state, command, argument=""):
     if command == "/map":
         return browser_map(state, argument)
     if command == "/go" and not re.fullmatch(r"[a-f0-9]{12}", argument):
-        return navigate(state, named_route(state, argument))
+        current = refresh(state)
+        ticket = named_route(state, argument, current=current)
+        return navigate(state, ticket, first_read=current)
     if not re.fullmatch(r"[a-f0-9]{12}", argument):
         raise ValueError("Use one current route ID from /map.")
     if command == "/preview":
