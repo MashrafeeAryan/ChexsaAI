@@ -115,6 +115,31 @@ def test_copy_word_section_without_returning_its_text():
         asyncio.run(asyncio.wait_for(exercise(folder, check), timeout=25))
 
 
+def test_map_server_offers_only_the_scoped_browser_protocol():
+    """An MCP browser process cannot read files or run keyboard and shell commands."""
+    from mcp_server_ import build_map_server
+    calls = []
+
+    async def dispatch(action, value, offset):
+        """Collect the exact arguments without starting Chrome."""
+        calls.append((action, value, offset))
+        return {"version": 1, "verified": action == "/verify"}
+
+    async def exercise_map():
+        """Use the real tool schemas and inspect their structured replies."""
+        server = build_map_server(dispatch)
+        tools = await server.list_tools()
+        assert {tool.name for tool in tools} == {"map_site", "preview_route", "follow_route", "verify_arrival"}
+        for tool in tools:
+            assert tool.annotations.readOnlyHint == (tool.name != "follow_route")
+        await server.call_tool("map_site", {"query": "Drafts", "offset": 12})
+        for name in ("preview_route", "follow_route", "verify_arrival"):
+            await server.call_tool(name, {"route_id": "abc123"})
+
+    asyncio.run(exercise_map())
+    assert calls == [("/map", "Drafts", 12), ("/preview", "abc123", 0), ("/go", "abc123", 0), ("/verify", "abc123", 0)]
+
+
 def load_tests(loader, tests, pattern):
     """Run the fixtures when the optional SDK is installed."""
     needs_sdk = skipUnless(find_spec("mcp"), "Install the MCP extra for these tests.")
