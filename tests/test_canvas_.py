@@ -486,5 +486,24 @@ def test_outline_stop_or_missing_material_leaves_no_file():
         assert not list(Path(folder).iterdir())
 
 
+def test_named_work_never_uses_an_unrelated_review():
+    """Two choices need an answer. A previous file must not stay ready to submit."""
+    from unittest.mock import patch
+    from chexsa_engine.browser import agent_
+
+    state = {"_canvas_review": {"file": "old.txt"}, "_canvas_link": "https://school.test/old"}
+    question = "Which Biology course: 101 or 202?"
+    with (
+        patch.dict("os.environ", {"CANVAS_URL": "https://school.test", "CANVAS_TOKEN": "fixture"}),
+        patch.object(agent_, "_find_assignment", return_value=("", question)) as search,
+        patch.object(agent_, "canvas_command") as command,
+    ):
+        request = "Draft my Biology assignment in Canvas"
+        assert agent_.run_agent(request, state) == question
+        search.assert_called_once_with(state, "https://school.test", request)
+        command.assert_not_called()
+        assert "_canvas_review" not in state and "_canvas_link" not in state
+
+
 def load_tests(loader, tests, pattern):
     return TestSuite(FunctionTestCase(test) for name, test in globals().items() if name.startswith("test_"))

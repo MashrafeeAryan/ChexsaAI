@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Error
 
-from plugins.canvas_ import assignment_path, canvas_command, canvas_intent
+from plugins.canvas_ import assignment_path, canvas_command, canvas_intent, canvas_origin
 
 from chexsa_engine.browser import routes_
 from chexsa_engine.browser.browser_ import (
@@ -366,7 +366,7 @@ def _run_request(message, browser, *, export=None):
         )
     route = None if remember or export is not None else _canvas_route(message, browser)
     if route is not None:
-        return _run_canvas_request(route, browser)
+        return _run_canvas_request(route, browser, message)
     command = message.strip().casefold()
     saved = browser.get("_browser_task")
     resuming = not remember and (
@@ -499,7 +499,42 @@ def _canvas_tab(browser, school):
     return ""
 
 
-def _run_canvas_request(route, browser):
+def _start_site(browser, home):
+    """Start from a trusted home page. Leave other tabs and unsaved edits alone."""
+    check_cancelled(browser)
+    if browser.get("playwright") is None:
+        browser["playwright"], browser["page"] = open_browser()
+
+    current = browser["page"]
+    for tab in current.context.pages:
+        if not tab.is_closed() and tab.url == home:
+            browser["page"] = tab
+            return
+
+    # Use a new tab rather than leaving a form the user might be editing.
+    page = current.context.new_page()
+    if not current.is_closed():
+        browser.setdefault("owned_tabs", {})[page] = current
+    browser["page"] = page
+    _navigate(page, {"action": "navigate", "url": home})
+    check_cancelled(browser)
+
+
+def _find_assignment(browser, school, message):
+    """Tell the browser what counts as a destination, without prescribing the steps."""
+    def matches(url):
+        """Accept only a real assignment address at the configured school."""
+        try:
+            assignment_path(url, school)
+            return True
+        except ValueError:
+            return False
+
+    _start_site(browser, canvas_origin(school) + "/")
+    return routes_.locate_page(browser, "Locate the exact assignment page for: " + message, matches)
+
+
+def _run_canvas_request(route, browser, message):
     """Find the assignment, then call the Canvas tool for the user."""
     action, arguments = route
     if action == "review_again":
@@ -510,34 +545,51 @@ def _run_canvas_request(route, browser):
         return "Ask me to draft the Canvas assignment, or give me the file path in quotes."
     url, separator, extra = arguments.partition("|")
     url = url.strip()
+    located = False
     if not url and action != "submit":
-        if action == "status":
-            url = browser.get("_canvas_link", "")
-        if not url:
-            school = os.getenv("CANVAS_URL", "").strip()
-            if not school:
-                return "Set CANVAS_URL and CANVAS_TOKEN in .env, or paste the assignment link to open it."
-            if action != "open" and not os.getenv("CANVAS_TOKEN", "").strip():
-                return "Set CANVAS_TOKEN in .env and restart Chexsa to read your Canvas assignment."
+        school = os.getenv("CANVAS_URL", "").strip()
+        if not school:
+            return "Which school site should I use? Set CANVAS_URL in .env or give me its home address."
+        if action != "open" and not os.getenv("CANVAS_TOKEN", "").strip():
+            return "Set CANVAS_TOKEN in .env and restart Chexsa to read your Canvas assignment."
+
+        # "This assignment" can mean the current tab. A named task may be somewhere else.
+        current = re.search(r"\b(?:this|that) (?:canvas )?(?:assignment|homework)\b", message, re.I)
+        if current:
             url = _canvas_tab(browser, school)
+        elif action == "status" and re.fullmatch(
+            r"(?:check|show) (?:my |the )?(?:canvas )?(?:submission )?status[.!?]*",
+            message.strip(), re.I,
+        ):
+            url = browser.get("_canvas_link", "")
+
         if not url:
-            return "Open the assignment in Chexsa's Chrome window or paste its Canvas link here."
+            # An unfinished search must never leave a different file ready to submit.
+            browser.pop("_canvas_review", None)
+            browser.pop("_canvas_link", None)
+            url, question = _find_assignment(browser, school, message)
+            if not url:
+                return question
+            located = True
+
     arguments = url + (" | " + extra.strip() if separator else "")
     return canvas_command(
         f"{action} {arguments}".strip(),
         browser,
         lambda: check_cancelled(browser),
-        lambda link: _open_assignment(browser, link),
+        lambda link: _open_assignment(browser, link, located=located),
     )
 
 
-def _open_assignment(browser, url):
+def _open_assignment(browser, url, *, located=False):
     """Open the checked Canvas link in the current Chrome session."""
     if browser.get("playwright") is None:
         browser["playwright"], browser["page"] = open_browser()
     elif browser["page"].is_closed():
         browser["page"] = browser["page"].context.new_page()
     check_cancelled(browser)
+    if located and browser["page"].url == url:
+        return
     browser["page"].goto(url, wait_until="domcontentloaded", timeout=30000)
     check_cancelled(browser)
 

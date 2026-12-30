@@ -191,6 +191,26 @@ def check_link_search(state, pages, requests):
         url, question = routes_.locate_page(state, "Find a bill", lambda url: False)
         assert not url and question
 
+    # Run the same browser search for a tool that needs one exact page.
+    pages["/"] = '<h1>Home</h1><a href="/biology">Biology</a>'
+    pages["/biology"] = '<h1>Biology</h1><a href="/courses/2/assignments/4">Cells</a>'
+    pages["/courses/2/assignments/4"] = '<h1>Cells</h1><button>Submit</button>'
+    pages["/courses/1/assignments/5"] = "<h1>Unrelated work</h1>"
+    page.goto("https://map.test/courses/1/assignments/5")
+    requests.clear()
+
+    steps = iter(["Biology", "Cells", {"action": "found"}])
+    with (
+        patch.dict("os.environ", {"CANVAS_URL": "https://map.test", "CANVAS_TOKEN": ""}),
+        patch.object(llm_, "model_client", return_value=(client, "script")),
+    ):
+        answer = agent_.run_agent("Open my Biology Cells assignment in Canvas", state)
+        assert answer == "Opened https://map.test/courses/2/assignments/4", answer
+        assert requests == ["/", "/biology", "/courses/2/assignments/4"], requests
+        assert page.url.endswith("/assignments/5")
+        assert state["page"].url.endswith("/assignments/4")
+        assert "_canvas_review" not in state
+
     # Replacing a link with a look-alike must not retarget a decision.
     page.goto("https://map.test/")
     reading = agent_.read_page(page)
