@@ -168,6 +168,24 @@ def test_map_does_not_open_other_pages():
         assert "_site_map" not in state
 
 
+def test_only_the_fresh_exact_link_can_be_confirmed():
+    """Old IDs, duplicate links, renamed labels, and an altered href must stop the route."""
+    from types import SimpleNamespace
+    tab = SimpleNamespace(url=HOME)
+    edge = (HOME, "Mail", HOME + "mail", "Mail")
+    live = (21, "Mail", HOME + "mail")
+    with patch.object(routes, "_node_call", return_value=True) as probe:
+        assert routes.checked_link(tab, reading("", "Home"), [live], edge) == 21
+        assert probe.call_args.args[1] == 21
+        for changed in ([], [live, live], [(21, "Changed", live[2])], [(21, "Mail", HOME + "other")]):
+            with unittest.TestCase().assertRaises(RuntimeError):
+                routes.checked_link(tab, reading("", "Home"), changed, edge)
+        assert probe.call_count == 1
+        probe.return_value = False
+        with unittest.TestCase().assertRaises(RuntimeError):
+            routes.checked_link(tab, reading("", "Home"), [live], edge)
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

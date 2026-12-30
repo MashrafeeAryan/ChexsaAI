@@ -5,7 +5,7 @@ import re
 from secrets import token_hex
 from urllib.parse import urlsplit
 
-from chexsa_engine.browser.browser_ import page_links, read_page
+from chexsa_engine.browser.browser_ import _node_call, page_links, read_page
 from app_runtime_ import check_cancelled
 
 
@@ -200,3 +200,26 @@ def browser_map(state, query="", offset=0):
     """Return the current map as JSON-ready data. This operation sends no input."""
     reading, _ = refresh(state)
     return list_routes(state["_site_map"], page_key(reading["url"]), query, offset)
+
+
+def checked_link(page, reading, links, edge):
+    """Find the current ID again and require a plain visible link in the main document."""
+    source, label, url, _ = edge
+    if page_key(reading["url"]) != source or page.url != reading["url"]:
+        raise RuntimeError("The starting page changed. Request a new map.")
+    matches = [node for node, name, href in links if name == label and page_key(href) == url]
+    if len(matches) != 1 or not eligible_link(source, url, label):
+        raise RuntimeError("The link changed or is ambiguous. Request a new map.")
+
+    # Resolve the fresh ID. Buttons, forms and links that open windows are outside this protocol.
+    valid = _node_call(page, matches[0], """function(expected) {
+        if (!this.isConnected || this.ownerDocument !== document || window !== window.top) return false;
+        if (!this.matches('a[href]') || this.href !== expected) return false;
+        if (this.closest('form, [inert], [aria-disabled=true], [hidden], [aria-hidden=true]')) return false;
+        if (this.matches('[download], [onclick], [ping], [attributionsrc]')) return false;
+        if (this.target && this.target.toLowerCase() !== '_self') return false;
+        return this.getClientRects().length > 0 && getComputedStyle(this).visibility === 'visible';
+    }""", url)
+    if valid is not True or page.url != source:
+        raise RuntimeError("The live link could not be confirmed. No input was sent.")
+    return matches[0]
