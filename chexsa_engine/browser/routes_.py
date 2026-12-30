@@ -1,5 +1,6 @@
 """Build a short-lived navigation map from pages Chexsa actually sees."""
 
+from collections import deque
 import re
 from secrets import token_hex
 from urllib.parse import urlsplit
@@ -103,3 +104,22 @@ def remember_page(state, reading, links):
     }
     book["tickets"].clear()
     return book
+
+
+def paths_from(book, start):
+    """Find the shortest known paths. Never guess what lies behind an unseen page."""
+    queue = deque([(start, [])])
+    visited = {start}
+    while queue:
+        source, path = queue.popleft()
+        page = book["pages"][source]
+        for label, destination in page["links"]:
+            if destination in visited:
+                continue
+            visited.add(destination)
+            heading = book["pages"].get(destination, {}).get("heading")
+            route = [*path, (source, label, destination, heading)]
+            yield route
+            # A new link may be the last step. Earlier pages need known evidence.
+            if heading and len(route) < 5:
+                queue.append((destination, route))

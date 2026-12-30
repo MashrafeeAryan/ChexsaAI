@@ -89,6 +89,35 @@ def test_destination_needs_one_exact_heading_and_url():
     assert not routes.landmark(reading("", "private@example.com"))
 
 
+def example_map():
+    """The example contains two routes to Drafts and a loop back to Home."""
+    state = {"page": object()}
+    routes.remember_page(state, reading("", "Home"), [
+        (1, "Mail", HOME + "mail"), (2, "Shortcut", HOME + "drafts"),
+    ])
+    book = routes.remember_page(state, reading("mail", "Mail"), [
+        (3, "Home", HOME), (4, "Drafts", HOME + "drafts"), (5, "Inbox", HOME + "inbox"),
+    ])
+    return state, book
+
+
+def test_shortest_routes_avoid_cycles_and_unconfirmed_intermediate_pages():
+    """Prefer a direct link and stop a plan before a page with no known heading."""
+    _, book = example_map()
+    paths = list(routes.paths_from(book, HOME))
+    assert [[edge[1] for edge in path] for path in paths] == [["Mail"], ["Shortcut"], ["Mail", "Inbox"]]
+    book["pages"][HOME + "mail"]["heading"] = None
+    assert len(list(routes.paths_from(book, HOME))) == 2
+
+
+def test_route_length_is_bounded_even_on_large_sites():
+    """A cycle or long side path cannot turn one request into endless browsing."""
+    state = {"page": object()}
+    for index in range(9):
+        book = routes.remember_page(state, reading(str(index), "Page"), [(index, "Next", HOME + str(index + 1))])
+    assert max(map(len, routes.paths_from(book, HOME + "0"))) == 5
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(
