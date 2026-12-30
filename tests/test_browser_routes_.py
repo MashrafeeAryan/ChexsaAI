@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from chexsa_engine.browser import browser_, routes_ as routes
+from chexsa_engine.browser import agent_, browser_, routes_ as routes
 
 
 def test_route_keys_keep_origin_boundaries():
@@ -262,6 +262,26 @@ def test_commands_accept_only_current_handles_and_can_forget_everything():
     assert "_site_map" not in state
     with unittest.TestCase().assertRaises(RuntimeError):
         routes.request_map(state, "/go", ticket)
+
+
+def test_map_commands_bypass_models_and_keep_paused_tasks_intact():
+    """Auto and browser mode both serve local commands without consuming a decision."""
+    state, book = example_map()
+    saved = {"status": "paused", "review_only": True}
+    state["_browser_task"] = saved
+    with (
+        patch.object(agent_, "choose_engine", side_effect=AssertionError("router called")),
+        patch.object(agent_, "get_reply", side_effect=AssertionError("planner called")),
+        patch.object(routes, "refresh", return_value=(reading("", "Home"), [])),
+    ):
+        assert "Inbox" in agent_.run_auto_agent("/map inbox", {}, state, {})
+        assert state["last_metrics"]["model_calls"] == 0
+        ticket = next(iter(book["tickets"]))
+        assert "/inbox" in agent_.run_agent("/preview " + ticket, state)
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "unfinished"):
+            agent_.run_agent("/go " + ticket, state)
+        assert state["_browser_task"] is saved
+        assert "forgotten" in agent_.run_agent("/forget_map", state)
 
 
 def load_tests(loader, tests, pattern):

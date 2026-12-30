@@ -11,6 +11,7 @@ from playwright.sync_api import Error
 
 from plugins.canvas_ import assignment_path, canvas_command, canvas_intent
 
+from chexsa_engine.browser import routes_
 from chexsa_engine.browser.browser_ import (
     click_node,
     inspect_control,
@@ -158,7 +159,8 @@ def run_auto_agent(message, state, browser, desktop):
         resuming = message.strip().casefold() in ("continue", "resume", "/continue", "/resume")
         first_word = message.strip().casefold().split(maxsplit=1)[:1]
         is_checkpoint = first_word in (["/checkpoint"], ["/restore"], ["/forget_task"], ["/remember"], ["/tasks"])
-        if is_checkpoint or (resuming and saved.get("status") == "paused"):
+        map_request = first_word and first_word[0] in routes_.COMMANDS
+        if map_request or is_checkpoint or (resuming and saved.get("status") == "paused"):
             choice = {"mode": "browser"}
         else:
             choice = choose_engine(message)
@@ -321,6 +323,9 @@ def _run_request(message, browser, *, export=None):
     """
     check_cancelled(browser)
     parts = message.strip().split(maxsplit=1)
+    if parts and parts[0].casefold() in routes_.COMMANDS and export is None:
+        return routes_.map_command(browser, parts)
+
     remember = bool(parts and parts[0].casefold() == "/remember")
     if remember:
         if len(parts) != 2:
