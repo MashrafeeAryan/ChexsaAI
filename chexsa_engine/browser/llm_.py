@@ -38,6 +38,7 @@ Follow the request. Do not invent a destination or claim an action already ran.
 SYSTEM_PROMPT = """You are ChexsaAI. Return one JSON action.
 {"action":"navigate","url":"https://example.com"}
 {"action":"click","backend_node_id":18}
+{"action":"follow_link","backend_node_id":12} follows a plain same-site link. Find the requested page via visible links and local search before asking for its URL. Ask if several match.
 {"action":"type","backend_node_id":12,"text":"Hello"} replaces field text.
 {"action":"find_elements","query":"Send","offset":0} searches locally. Empty query lists controls; use next_offset.
 {"action":"batch","actions":[{"action":"type","backend_node_id":12,"text":"Hello"},{"action":"click","backend_node_id":18}],"verify":{"text":"Results ready","timeout":2,"finish":true}}
@@ -284,7 +285,7 @@ def get_reply(message, observation=None, history=None, previous=None, *, export=
                     return action
             except ValueError:
                 pass
-    elif action.get("action") == "click" and set(action) == {
+    elif action.get("action") in ("click", "follow_link") and set(action) == {
         "action",
         "backend_node_id",
     }:

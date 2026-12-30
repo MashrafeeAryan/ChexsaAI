@@ -830,6 +830,9 @@ def _run_browser_task(task, browser, resuming=False):
             else:
                 moved = scroll_page(page, action["direction"])
             result = {"moved": moved}
+        elif action["action"] == "follow_link":
+            label = routes_.follow_link(page, observation, action["backend_node_id"])
+            result = f"Followed {label}. Check the new page for the requested result."
         elif action["action"] == "click":
             click_node(page, action["backend_node_id"])
             result = "Click sent. Check the new observation for its outcome."

@@ -254,6 +254,27 @@ def _visit(page, url):
         raise RuntimeError("The destination redirected or failed. Check the tab before continuing.")
 
 
+def follow_link(page, reading, target):
+    """Follow one shown same-site link, e.g. Home -> Billing. Never guess a URL."""
+    source = reading["url"]
+    links = page_links(page, reading)
+    for node, label, url in links:
+        if node != target:
+            continue
+
+        # A script can change a link after we read it. Check its live address too.
+        edge = (source, label, url, None)
+        if checked_link(page, reading, links, edge) != target:
+            break
+
+        _visit(page, url)
+        if page.url != url:
+            raise RuntimeError("The destination changed. Check the tab before continuing.")
+        return label
+
+    raise RuntimeError("That link is no longer available. Read the page again.")
+
+
 def navigate(state, ticket, *, first_read=None):
     """Use a route once. Stop at the first uncertain step and never replay it."""
     saved = state.get("_browser_task") or {}

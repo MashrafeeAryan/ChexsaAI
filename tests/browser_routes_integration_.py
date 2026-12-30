@@ -125,11 +125,62 @@ def mcp_example():
     print("PASS: real MCP client and separate Chrome profile, no accounts or file tools.")
 
 
+def check_link_search(state, pages, requests):
+    """Find a document from its site home without being given a document URL."""
+    from chexsa_engine.browser import llm_
+    from unittest.mock import Mock
+    from types import SimpleNamespace
+    import re
+
+    def choose(**kwargs):
+        """Choose each link by the label Chrome actually showed in the model input."""
+        payload = json.loads(kwargs["messages"][-1]["content"])
+        view = payload["page"]
+        name = next(steps)
+        if name:
+            match = re.search(r'^\[(\d+)\] link "' + name + '"', view["elements"], re.M)
+            assert match, view["elements"]
+            action = {"action": "follow_link", "backend_node_id": int(match[1])}
+        else:
+            assert "Due Friday" in json.dumps(view), view
+            action = {"action": "reply", "text": "Due Friday"}
+
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(action)))])
+
+    client = Mock()
+    client.chat.completions.create.side_effect = choose
+    pages["/"] = '<h1>Dashboard</h1><a href="/projects">Projects</a>'
+    pages["/projects"] = '<h1>Projects</h1><a href="/roadmap">Roadmap</a>'
+    pages["/roadmap"] = '<h1>Release plan</h1><p>Due Friday</p>'
+    requests.clear()
+    state["page"].goto("https://map.test/")
+
+    steps = iter(["Projects", "Roadmap", None])
+    with patch.object(llm_, "model_client", return_value=(client, "script")):
+        assert agent_.run_agent("When is the roadmap due?", state) == "Due Friday"
+    assert requests == ["/", "/projects", "/roadmap"], requests
+
+    # Replacing a link with a look-alike must not retarget a decision.
+    page = state["page"]
+    page.goto("https://map.test/")
+    reading = agent_.read_page(page)
+    target = next(iter(reading["controls"]))
+    page.locator("a").evaluate("link => link.replaceWith(link.cloneNode(true))")
+    try:
+        routes_.follow_link(page, reading, target)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("The browser followed a replacement link.")
+    assert requests[-1] == "/"
+
+
 def main():
     """Exercise site-independent routes without live accounts or API calls."""
     with site() as resources:
         follow_example(*resources)
         check_changes(*resources)
+        check_link_search(*resources)
     print("PASS: mapped, previewed, followed and independently verified a real Chrome route.")
 
 
