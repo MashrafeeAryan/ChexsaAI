@@ -179,8 +179,97 @@ def check_changes(state, pages, requests):
     assert tab.url == "https://map.test/"
 
 
+def timed_trip(state, mapped, tokenizer):
+    """Run the regular prompt builder or the named route against the same starting page."""
+    from time import perf_counter
+    from chexsa_engine.browser import llm_
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    import re
+
+    page = state["page"]
+    page.goto("https://map.test/")
+    calls = []
+
+    def choose(**kwargs):
+        """Use only the control IDs in the real prompt, then check what Chrome reached."""
+        history = json.loads(kwargs["messages"][-1]["content"])
+        shown = history["page"]
+        if page.url.endswith("/work/drafts"):
+            assert shown["url"] == page.url and page.locator("h1").inner_text() == "Drafts"
+            action = {"action": "reply", "text": "Drafts opened."}
+        else:
+            name = "Work" if page.url.endswith("/") else "Drafts"
+            match = re.search(r'^\[(\d+)\] link "' + name + '"', shown["elements"], re.M)
+            assert match, shown["elements"][:240]
+            action = {"action": "click", "backend_node_id": int(match[1])}
+        reply = json.dumps(action)
+        calls.append(([entry["content"] for entry in kwargs["messages"]], reply))
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=reply))])
+
+    client = Mock()
+    client.chat.completions.create.side_effect = choose
+    with patch.object(llm_, "model_client", return_value=(client, "script")):
+        start = perf_counter()
+        answer = agent_.run_agent("/go Drafts" if mapped else "Go to Drafts via Work.", state)
+        elapsed = perf_counter() - start
+
+    assert page.url == "https://map.test/work/drafts" and page.locator("h1").inner_text() == "Drafts"
+    assert len(calls) == state["last_metrics"]["model_calls"] == (0 if mapped else 3)
+    if mapped:
+        assert json.loads(answer)["verified"]
+    else:
+        assert answer == "Drafts opened."
+    return {
+        "seconds": elapsed, "calls": len(calls), "verified": 1,
+        "input_tokens": sum(len(tokenizer.encode(msg).ids) for messages, _ in calls for msg in messages),
+        "output_tokens": sum(len(tokenizer.encode(reply).ids) for _, reply in calls),
+    }
+
+
+def benchmark():
+    """Compare repeat navigation on a site with many controls and report first-use cost separately."""
+    import argparse
+    from statistics import median
+    from time import perf_counter
+    from tokenizers import Tokenizer
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--benchmark", action="store_true")
+    parser.add_argument("--tokenizer", type=Path, required=True)
+    parser.add_argument("--repeat", type=int, default=5, choices=range(1, 21))
+    args = parser.parse_args()
+    tokenizer = Tokenizer.from_file(str(args.tokenizer))
+    with site() as (state, pages, requests):
+        page = state["page"]
+        for path in pages:
+            pages[path] += "".join(f"<button>Open row {n}</button>" for n in range(200))
+        page.reload()
+        start = perf_counter()
+        for label in ("Work", "Drafts"):
+            edge = routes_.browser_map(state, label)["routes"][0]
+            assert routes_.navigate(state, edge["id"])["verified"]
+        print("Discovery (local seconds, includes two visits):", round(perf_counter() - start, 3))
+
+        runs = {"scripted_loop": [], "known_route": []}
+        for index in range(args.repeat):
+            for mapped in ((False, True) if index % 2 == 0 else (True, False)):
+                requests.clear()
+                sample = timed_trip(state, mapped, tokenizer)
+                assert requests == ["/", "/work", "/work/drafts"], requests
+                runs["known_route" if mapped else "scripted_loop"].append(sample)
+        for name, results in runs.items():
+            print(json.dumps({
+                "version": name, "attempts": len(results),
+                "median_ms": round(median(item["seconds"] for item in results) * 1000, 1),
+                "totals": {key: sum(item[key] for item in results) for key in results[0]},
+            }))
+
+
 if __name__ == "__main__":
-    if "--mcp" in sys.argv:
+    if "--benchmark" in sys.argv:
+        benchmark()
+    elif "--mcp" in sys.argv:
         mcp_example()
     else:
         main()
