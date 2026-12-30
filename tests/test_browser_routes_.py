@@ -150,6 +150,24 @@ def test_preview_does_not_act_and_cannot_cross_tabs():
         routes.preview(state, ticket)
 
 
+def test_map_does_not_open_other_pages():
+    """Listing candidate destinations is local. The app makes no speculative visits."""
+    from unittest.mock import Mock
+    page = Mock()
+    page.is_closed.return_value = False
+    state = {"page": page}
+    with (
+        patch.object(routes, "read_page", return_value=reading("", "Home")),
+        patch.object(routes, "page_links", return_value=[(6, "Help", HOME + "help")]),
+    ):
+        assert routes.browser_map(state)["routes"][0]["path"] == "/help"
+        page.goto.assert_not_called()
+        page.is_closed.return_value = True
+        with unittest.TestCase().assertRaises(RuntimeError):
+            routes.browser_map(state)
+        assert "_site_map" not in state
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

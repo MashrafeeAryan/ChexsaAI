@@ -5,6 +5,9 @@ import re
 from secrets import token_hex
 from urllib.parse import urlsplit
 
+from chexsa_engine.browser.browser_ import page_links, read_page
+from app_runtime_ import check_cancelled
+
 
 def page_key(url):
     """Accept simple web paths. Never store credentials, searches or fragments."""
@@ -175,3 +178,25 @@ def preview(state, ticket):
             for _, label, url, heading in path
         ],
     }
+
+
+def refresh(state):
+    """Read only the selected tab, leaving other tabs and the user profile alone."""
+    check_cancelled(state)
+    page = state.get("page")
+    if page is None or page.is_closed():
+        state.pop("_site_map", None)
+        raise RuntimeError("Open a website first, then ask for a map.")
+    reading = read_page(page)
+    check_cancelled(state)
+    links = page_links(page, reading)
+    book = remember_page(state, reading, links)
+    if not book:
+        raise RuntimeError("Maps need a plain web address without a query or fragment.")
+    return reading, links
+
+
+def browser_map(state, query="", offset=0):
+    """Return the current map as JSON-ready data. This operation sends no input."""
+    reading, _ = refresh(state)
+    return list_routes(state["_site_map"], page_key(reading["url"]), query, offset)
