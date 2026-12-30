@@ -542,6 +542,21 @@ class AgentLoopTests(unittest.TestCase):
         ]
         assert targets[2][0] is other
 
+    def test_two_home_pages_need_a_clear_choice(self):
+        """Leave both dashboards alone when the current tab is on another site."""
+        home = "https://work.test/"
+        state = {"playwright": self.connection, "page": self.page}
+        self.page.url = "https://other.test/"
+        tabs = [Mock(url=home), Mock(url=home)]
+        for tab in tabs:
+            tab.is_closed.return_value = False
+        self.page.context.pages = tabs
+
+        with self.assertRaisesRegex(ValueError, "Several tabs"):
+            agent_._start_site(state, home)
+        self.page.context.new_page.assert_not_called()
+        assert state["page"] is self.page
+
     def test_site_names_use_only_the_requested_home(self):
         """A private portal may have a different address for each user."""
         sites = {"Work Portal": "https://office.test/home", "Bills": "https://shop.test/"}

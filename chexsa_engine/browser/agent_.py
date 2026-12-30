@@ -555,10 +555,14 @@ def _start_site(browser, home):
         browser["playwright"], browser["page"] = open_browser()
 
     current = browser["page"]
-    for tab in current.context.pages:
-        if not tab.is_closed() and tab.url == home:
-            browser["page"] = tab
-            return
+    tabs = [tab for tab in current.context.pages if not tab.is_closed() and tab.url == home]
+    if current in tabs:
+        return
+    if len(tabs) > 1:
+        raise ValueError("Several tabs show this site. Select the one you want to use.")
+    if tabs:
+        browser["page"] = tabs[0]
+        return
 
     # Use a new tab rather than leaving a form the user might be editing.
     page = current.context.new_page()

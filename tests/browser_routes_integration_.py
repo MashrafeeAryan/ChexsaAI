@@ -173,6 +173,9 @@ def check_link_search(state, pages, requests):
     for proposal in (
         {"action": "found", "url": "https://map.test/other"},
         {"action": "click", "backend_node_id": 12},
+        {"action": "type", "backend_node_id": 12, "text": "Change"},
+        {"action": "batch", "actions": [{"action": "click", "backend_node_id": 12}]},
+        {"action": "submit"},
         {"action": "navigate", "url": "https://other.test/"},
         {"action": "follow_link", "backend_node_id": -1},
     ):
@@ -250,12 +253,47 @@ def check_link_search(state, pages, requests):
     assert requests[-1] == "/"
 
 
+def check_unclear_pages(state, pages, requests):
+    """Avoid guessing between similar results or accepting a changed page."""
+    from chexsa_engine.browser import llm_
+
+    page = state["page"]
+    pages["/"] = '<h1>Orders</h1><a href="/a">April</a><a href="/b">April</a>'
+    page.goto("https://map.test/")
+    requests.clear()
+
+    def choose_first(request, reading, *args, **kwargs):
+        """Ask for the first link even though the second one has the same name."""
+        target = next(iter(reading["controls"]))
+        return {"action": "follow_link", "backend_node_id": target}
+
+    with patch.object(llm_, "get_reply", side_effect=choose_first):
+        try:
+            routes_.locate_page(state, "Find April's bill", lambda url: True)
+        except RuntimeError as error:
+            assert "Which one" in str(error), error
+        else:
+            raise AssertionError("The browser guessed between two identical choices.")
+        assert not requests
+
+    def change_during_reply(*args, **kwargs):
+        """Simulate a site updating the item while the model was deciding."""
+        page.locator("h1").evaluate("heading => heading.textContent = 'New order'")
+        return {"action": "found"}
+
+    with patch.object(llm_, "get_reply", side_effect=change_during_reply):
+        url, question = routes_.locate_page(state, "Find my order", lambda url: True)
+        assert not url and question
+        assert not requests
+
+
 def main():
     """Exercise site-independent routes without live accounts or API calls."""
     with site() as resources:
         follow_example(*resources)
         check_changes(*resources)
         check_link_search(*resources)
+        check_unclear_pages(*resources)
     print("PASS: mapped, previewed, followed and independently verified a real Chrome route.")
 
 

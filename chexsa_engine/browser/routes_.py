@@ -262,6 +262,16 @@ def follow_link(page, reading, target):
         if node != target:
             continue
 
+        # Two "April" links in the same section need a clearer choice.
+        context = reading["controls"][node]["context"]
+        for other, name, href in links:
+            if (
+                name.casefold() == label.casefold()
+                and href != url
+                and reading["controls"][other]["context"] == context
+            ):
+                raise RuntimeError(f'More than one link says "{label}". Which one do you mean?')
+
         # A script can change a link after we read it. Check its live address too.
         edge = (source, label, url, None)
         if checked_link(page, reading, links, edge) != target:
@@ -323,6 +333,7 @@ def locate_page(state, request, matches):
                 and fresh["url"] == reading["url"] == page.url
                 and fresh["title"] == reading["title"]
                 and fresh["headings"] == reading["headings"]
+                and fresh["content"] == reading["content"]
                 and matches(page.url)
             ):
                 return page.url, ""
