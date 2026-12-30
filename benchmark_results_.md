@@ -495,3 +495,31 @@ and replies. Live model accuracy, network latency, caching and billing were
 outside this measurement. No live tokens were used.
 
 Run `python tests/desktop_actions_integration_.py --redraw-benchmark --baseline c1d3ad9 --repeat 5 --tokenizer PATH`.
+
+## Browser map vs. step-by-step navigation
+
+Chrome reached the expected address and the matching Drafts heading on **5/5
+attempts per method**. Both methods loaded Home, Work, and Drafts in that
+order. A separate first-use discovery took **0.896 s** and included visiting
+the two destinations. Repeat times start on Home.
+
+| Five repeat requests | Verified | Decision calls | Input tokens | Output tokens | Median local time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scripted browser loop | 5/5 | 15 | 17,690 | 225 | 602.9 ms |
+| Learned route | 5/5 | 0 | 0 | 0 | 518.6 ms |
+
+The learned route avoided all 15 scripted decisions. The median local time
+was **14.0% lower** in this run. Local timing varied across runs. The controller
+still opened and checked both pages. No server latency or live reasoning was
+measured.
+
+The test alternates both methods on the same disposable site with 200 extra
+controls per page and the identical request `Go to "Drafts".` The regular
+controller sees real page prompts and uses scripted choices for two clicks
+and a final reply. The route already knows the destination. The local GPT-OSS
+tokenizer counts message contents and scripted replies. Provider formatting,
+reasoning, caching and outside MCP client messages are excluded. The numbers
+describe this local task. Comparing live planners or other products requires
+a separate test.
+
+Run `python tests/browser_routes_integration_.py --benchmark --repeat 5 --tokenizer PATH`.
