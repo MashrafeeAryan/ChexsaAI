@@ -367,6 +367,26 @@ def test_sensitive_start_drops_a_previously_open_map():
     assert routes.eligible_page("https://example.test")
 
 
+def test_tab_switch_during_an_arrival_cannot_prove_completion():
+    """Even an identical destination in another tab is outside the approved route."""
+    state, book = example_map()
+    ticket = routes.list_routes(book, HOME, "Mail")["routes"][0]["id"]
+
+    def switched(page, url):
+        """Switch tabs when the navigation leaves the original page."""
+        state["page"] = object()
+
+    with (
+        patch.object(routes, "refresh", side_effect=[(reading("", "Home"), []), (reading("mail", "Mail"), [])]),
+        patch.object(routes, "checked_link"),
+        patch.object(routes, "_visit", side_effect=switched) as visit,
+    ):
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "tab or site"):
+            routes.navigate(state, ticket)
+        visit.assert_called_once()
+        assert "receipt" not in book
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

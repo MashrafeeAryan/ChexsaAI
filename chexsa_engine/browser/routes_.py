@@ -254,6 +254,8 @@ def navigate(state, ticket):
 
     for edge in path:
         before, links = refresh(state)
+        if state.get("_site_map") is not book or state.get("page") is not page:
+            raise RuntimeError("The selected tab or site changed. Request a new map.")
         if completed == 0 and (page_key(before["url"]) != source or before.get("document_id") != document):
             raise RuntimeError("The tab or document changed. Request a new map.")
         if completed and not arrived(before, path[completed - 1][2], path[completed - 1][3]):
@@ -264,6 +266,8 @@ def navigate(state, ticket):
         _visit(page, target)
         check_cancelled(state)
         after, _ = refresh(state)
+        if state.get("_site_map") is not book or state.get("page") is not page:
+            raise RuntimeError("Navigation left the mapped tab or site. Stopped without retrying.")
         if not arrived(after, target, heading or label):
             # A failed landing must not become the new evidence for another route.
             book["pages"].pop(target, None)
