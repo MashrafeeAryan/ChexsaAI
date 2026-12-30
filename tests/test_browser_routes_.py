@@ -135,6 +135,21 @@ def test_route_search_limits_results_and_expires_old_tickets():
         routes.list_routes(book, HOME, offset=-1)
 
 
+def test_preview_does_not_act_and_cannot_cross_tabs():
+    """A guessed ID, switched tab, or newer reading invalidates the preview."""
+    state, book = example_map()
+    row = routes.list_routes(book, HOME, "Inbox")["routes"][0]
+    ticket = row["id"]
+    preview = routes.preview(state, ticket)
+    assert [step["path"] for step in preview["steps"]] == ["/mail", "/inbox"]
+    assert [step["seen"] for step in preview["steps"]] == [True, False]
+    with unittest.TestCase().assertRaises(RuntimeError):
+        routes.preview(dict(state, page=object()), ticket)
+    routes.remember_page(state, reading("", "Home", 2), [])
+    with unittest.TestCase().assertRaises(RuntimeError):
+        routes.preview(state, ticket)
+
+
 def load_tests(loader, tests, pattern):
     """Run these plain functions with the existing unittest command."""
     return unittest.TestSuite(

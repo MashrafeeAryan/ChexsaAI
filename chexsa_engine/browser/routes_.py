@@ -102,6 +102,7 @@ def remember_page(state, reading, links):
         "links": [pair for pair, count in exits.items() if count == 1][:80],
         "heading": landmark(reading),
     }
+    book["document"] = reading.get("document_id")
     book["tickets"].clear()
     return book
 
@@ -141,7 +142,7 @@ def list_routes(book, source, query="", offset=0):
     rows = []
     for path in matches[offset:offset + 12]:
         ticket = token_hex(6)
-        tickets[ticket] = path
+        tickets[ticket] = (source, book["document"], path)
         _, label, target, heading = path[-1]
         rows.append({
             "id": ticket, "via": [edge[1] for edge in path],
@@ -153,4 +154,24 @@ def list_routes(book, source, query="", offset=0):
         "version": 1, "site": urlsplit(source).netloc,
         "current": urlsplit(source).path, "heading": book["pages"][source]["heading"],
         "routes": rows, "matches": len(matches), "next": end if end < len(matches) else None,
+    }
+
+
+def lookup(state, ticket):
+    """Accept only a handle returned by the newest map in this exact tab."""
+    book = state.get("_site_map")
+    if not book or book["tab"] is not state.get("page") or ticket not in book["tickets"]:
+        raise RuntimeError("This route expired. Request a new map.")
+    return book["tickets"][ticket]
+
+
+def preview(state, ticket):
+    """List the steps and expected evidence without opening a page."""
+    _, _, path = lookup(state, ticket)
+    return {
+        "id": ticket,
+        "steps": [
+            {"link": label, "path": urlsplit(url).path, "expect": heading or label, "seen": bool(heading)}
+            for _, label, url, heading in path
+        ],
     }
